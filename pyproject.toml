@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "remail"
+version = "0.14"
+description = "Encrypted mailing list processor"
+license = "GPL-2.0-only"
+requires-python = ">= 3.6"
+
+authors = [
+    {name = "Thomas Gleixner", email = "tglx@linutronix.de"},
+]
+
+maintainers = [
+    {name = "Konstantin Ryabitsev", email = "konstantin@linuxfoundation.org"},
+]
+
+dependencies = [
+    "flufl.bounce >= 3.0",
+    "M2Crypto >= 0.35.2",
+    "pyinotify >= 0.9.6",
+    "python-gnupg >= 0.4.5",
+    "ruamel.yaml >= 0.16.5",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.scripts]
+remail-daemon = "remail.cmd_daemon:main"
+remail-pipe = "remail.cmd_pipe:main"
+remail-chkcfg = "remail.cmd_chkcfg:main"
