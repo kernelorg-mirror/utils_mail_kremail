@@ -41,8 +41,24 @@ class maillist(object):
 
         self.smime = None
         if self.config.smime.enabled:
-            self.smime = smime_crypt(self.config.smime, self.config.listaccount)
-        self.gpg = gpg_crypt(self.config.gpg, self.config.listaccount)
+            try:
+                self.smime = smime_crypt(self.config.smime, self.config.listaccount)
+            except Exception as ex:
+                if self.enabled:
+                    txt = 'Failed to enable smime. Disabling list %s' %(listcfg.name)
+                    self.logger.log_exception(txt, ex)
+                self.enabled = False
+                return
+
+        self.gpg = None
+        try:
+            self.gpg = gpg_crypt(self.config.gpg, self.config.listaccount)
+        except Exception as ex:
+            if self.enabled:
+                txt = 'Failed to enable gpg. Disabling list %s' %(listcfg.name)
+                self.logger.log_exception(txt, ex)
+            self.enabled = False
+            return
 
         self.tracking = account_tracking(self.config.tracking, logger)
 
