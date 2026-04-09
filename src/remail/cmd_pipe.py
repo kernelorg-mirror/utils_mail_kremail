@@ -3,14 +3,14 @@
 # Copyright Thomas Gleixner <tglx@linutronix.de>
 #
 
-from remail.utils import logger
-from remail.version import __version__
-from remail.remaild import remaild
-
+import os
+import sys
 from argparse import ArgumentParser
 
-import sys
-import os
+from remail.remaild import remaild
+from remail.utils import logger
+from remail.version import __version__
+
 
 def exit_daemon(log, res):
     log.log('Stopped\n')
@@ -27,7 +27,7 @@ def main():
     parser.add_argument('--verbose', '-v', dest='verbose', action='store_true',
                         help='Verbose logging')
     parser.add_argument('--version', '-V', action='version',
-                        version='%(prog)s {version}'.format(version=__version__))
+                        version=f'%(prog)s {__version__}')
     args = parser.parse_args()
 
     log = logger(use_syslog=args.syslog, verbose=args.verbose)

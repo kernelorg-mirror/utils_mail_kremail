@@ -3,15 +3,16 @@
 # Copyright Thomas Gleixner <tglx@linutronix.de>
 #
 
+import os
+import sys
+from argparse import ArgumentParser
+from typing import Any
+
+from remail.maillist import maillist_checker
+from remail.remaild import remaild
 from remail.utils import logger
 from remail.version import __version__
-from remail.remaild import remaild
-from remail.maillist import maillist_checker
 
-from argparse import ArgumentParser
-
-import sys
-import os
 
 def main():
     parser = ArgumentParser(description='remail config checker')
@@ -27,7 +28,7 @@ def main():
     parser.add_argument('--verbose', '-v', dest='verbose', action='store_true',
                         help='Verbose logging')
     parser.add_argument('--version', '-V', action='version',
-                        version='%(prog)s {version}'.format(version=__version__))
+                        version=f'%(prog)s {__version__}')
     args = parser.parse_args()
 
     if args.enabled:
@@ -44,6 +45,7 @@ def main():
         args.config = os.path.basename(args.config)
 
     try:
+        rd: Any  # remaild or maillist_checker
         if not args.islist:
             rd = remaild(args.config, log)
         else:

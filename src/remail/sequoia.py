@@ -4,18 +4,22 @@
 #
 # GPG mail encryption/decryption using pysequoia
 
-from remail.mail import msg_set_payload, msg_set_header
-from remail.mail import msg_get_payload_as_string
-from remail.mail import msg_from_string, msg_set_gpg_payload
-from remail.mail import get_raw_email_addr
-
-from pysequoia import Cert, encrypt, decrypt, armor, ArmorKind
-
-from remail.gpg import RemailGPGException, RemailGPGKeyException
-
 import os
 
-class gpg_sender_info(object):
+from pysequoia import ArmorKind, Cert, armor, decrypt, encrypt
+
+from remail.gpg import RemailGPGException, RemailGPGKeyException
+from remail.mail import (
+    get_raw_email_addr,
+    msg_from_string,
+    msg_get_payload_as_string,
+    msg_set_gpg_payload,
+    msg_set_header,
+    msg_set_payload,
+)
+
+
+class gpg_sender_info:
     def __init__(self, cert, sigs):
         self.cert = cert
         self.sigs = sigs
@@ -47,7 +51,7 @@ class gpg_sender_info(object):
 
 def _load_certs_from_dir(keydir):
     '''Load all certificates from .asc files in a directory'''
-    certs = {}
+    certs: dict[str, Cert] = {}
     if not os.path.isdir(keydir):
         return certs
     for fname in os.listdir(keydir):
@@ -62,7 +66,7 @@ def _load_certs_from_dir(keydir):
     return certs
 
 
-class gpg_crypt(object):
+class gpg_crypt:
     def __init__(self, gpgcfg, account, checkkey=True):
         self.config = gpgcfg
         self.account = account
@@ -164,7 +168,7 @@ class gpg_crypt(object):
 
         # Use plain GPG if requested by account and possible
         isplain = msg.get_content_type() == 'text/plain'
-        if account.gpg_plain and type(payload) == str and isplain:
+        if account.gpg_plain and isinstance(payload, str) and isplain:
             encpl = self.do_encrypt(payload, recipient_cert)
             msg_set_payload(msg, msg_from_string(encpl))
             return msg
@@ -228,7 +232,7 @@ class gpg_crypt(object):
             else:
                 rp = msg.get('Return-path')
                 if rp and rp != '<>':
-                    raise RemailGPGException('Decryption failed: %s' % ex)
+                    raise RemailGPGException('Decryption failed: %s' % ex) from ex
         return msg
 
     def gpg_decrypt_enveloped(self, msg, sinfo):

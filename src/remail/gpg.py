@@ -4,16 +4,19 @@
 #
 # GPG mail encryption/decryption
 
-from remail.mail import msg_set_payload, msg_set_header
-from remail.mail import msg_get_payload_as_string
-from remail.mail import msg_from_string, msg_set_gpg_payload
-from remail.mail import get_raw_email_addr
-
-import hashlib
-import string
-import gnupg
 import time
-import os
+
+import gnupg
+
+from remail.mail import (
+    get_raw_email_addr,
+    msg_from_string,
+    msg_get_payload_as_string,
+    msg_set_gpg_payload,
+    msg_set_header,
+    msg_set_payload,
+)
+
 
 class RemailGPGException(Exception):
     pass
@@ -21,7 +24,7 @@ class RemailGPGException(Exception):
 class RemailGPGKeyException(Exception):
     pass
 
-class gpg_sender_info(object):
+class gpg_sender_info:
     def __init__(self, gpg, result):
         self.gpg = gpg
         self.results = [result]
@@ -51,11 +54,11 @@ class gpg_sender_info(object):
                     # Return the ASCII armored public key
                     key = self.gpg.export_keys([result.fingerprint])
                     return fname, key, 'plain', 'text'
-                except:
+                except Exception:
                     pass
         return None, None, None, None
 
-class gpg_crypt(object):
+class gpg_crypt:
     def __init__(self, gpgcfg, account, checkkey=True):
         self.config = gpgcfg
         self.account = account
@@ -153,7 +156,7 @@ class gpg_crypt(object):
 
         # Use plain GPG if requested by accoung and possible
         isplain = msg.get_content_type() == 'text/plain'
-        if account.gpg_plain and type(payload) == str and isplain:
+        if account.gpg_plain and isinstance(payload, str) and isplain:
             encpl = self.do_encrypt(payload, fingerprints)
             msg_set_payload(msg, msg_from_string(encpl))
             return msg

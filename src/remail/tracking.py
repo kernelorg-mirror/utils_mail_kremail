@@ -6,10 +6,11 @@
 
 from ruamel.yaml import YAML
 
+
 class RemailTrackerException(Exception):
     pass
 
-class account_tracking(object):
+class account_tracking:
     '''Subscriber account tracking in a yaml file which is not part of the
     configuration as the configuration is git based and updates to it
     cannot be pushed back into the repository without creating a major
@@ -28,7 +29,7 @@ class account_tracking(object):
         self.yaml = YAML()
         try:
             self.tracked = self.yaml.load(open(self.config.tracking_file))
-        except:
+        except Exception:
             self.tracked = {}
 
     def tracking_init(self, subscribers):
@@ -97,7 +98,9 @@ class account_tracking(object):
         # Remove all accounts from the tracker which are not longer
         # in the subscriber list
         for addr in list(self.tracked):
-            if addr not in subscribers.keys():
+            # .keys() is required: subscribers is accounts_config,
+            # not a Python dict object, and has no __contains__ method.
+            if addr not in subscribers.keys():  # noqa: SIM118
                 del self.tracked[addr]
 
         # Update the tracking file
@@ -109,7 +112,7 @@ class account_tracking(object):
             self.yaml.dump(self.tracked, open(self.config.tracking_file, 'w'))
         except Exception as ex:
             txt = 'Failed to dump to %s: %s' %(self.config.tracking_file, ex)
-            raise RemailTrackerException(txt)
+            raise RemailTrackerException(txt) from ex
 
     def freeze_account(self, acc):
         self.tracked[acc.addr] = 'FROZEN'

@@ -3,20 +3,20 @@
 # Copyright Thomas Gleixner <tglx@linutronix.de>
 #
 
-from remail.config import RemailConfigException
-from remail.config import main_config
-from remail.maillist import maillist
-
-from email import message_from_binary_file, message_from_file
-from email.policy import EmailPolicy
-from ruamel.yaml import YAML
-import pyinotify
-import mailbox
+import fcntl
+import os
 import pathlib
 import signal
-import fcntl
 import sys
-import os
+from email import message_from_binary_file, message_from_file
+from email.policy import EmailPolicy
+
+import pyinotify
+from ruamel.yaml import YAML
+
+from remail.config import RemailConfigException, main_config
+from remail.maillist import maillist
+
 
 class EventHandler(pyinotify.ProcessEvent):
     """
@@ -36,7 +36,7 @@ class EventHandler(pyinotify.ProcessEvent):
         pass
 
 
-class remaild(object):
+class remaild:
     """
     The remail daemon.
     """
@@ -152,7 +152,7 @@ class remaild(object):
         try:
             # Can't disable signals here as this can block
             if self.inotifier.check_events():
-                self.inotifier.read_events();
+                self.inotifier.read_events()
 
             self.inotifier.process_events()
 
@@ -160,11 +160,7 @@ class remaild(object):
             # Handle the case gracefully where the inotifier died
             # There is surely a better way to do that :)
             txt = '%s' %ex
-            if txt.find('check_events') > 0:
-                pass
-            elif txt.find('read_events') > 0:
-                pass
-            elif txt.find('process_events') > 0:
+            if txt.find('check_events') > 0 or txt.find('read_events') > 0 or txt.find('process_events') > 0:
                 pass
             else:
                 raise ex
@@ -181,7 +177,7 @@ class remaild(object):
                 os.unlink(mailfile)
                 txt += 'Moved to %s\n' %fpath
                 self.logger.log_warn(txt)
-        except:
+        except Exception:
             pass
 
     def process_msg(self, msg, mailfile):
@@ -216,7 +212,7 @@ class remaild(object):
             try:
                 msg = message_from_binary_file(open(mailfile, 'rb'),
                                                policy=self.policy)
-            except Exception as ex:
+            except Exception:
                 self.move_frozen(mailfile)
                 continue
 

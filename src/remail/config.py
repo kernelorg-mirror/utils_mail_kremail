@@ -4,9 +4,9 @@
 #
 # Configuration items
 
-from remail.mail import email_addr_valid
-
 import os
+
+from remail.mail import email_addr_valid
 
 
 class RemailException(Exception):
@@ -48,7 +48,7 @@ account_defaults = {
     'strict_uid'    : True,
 }
 
-class account_config(object):
+class account_config:
     def __init__(self, cfgdict, addr, base):
         base = base + '.addr'
         # Do at least minimal checks for a valid email address
@@ -85,7 +85,7 @@ class account_config(object):
         else:
             print('%*s%-40s: %s' %(indent, '', 'fingerprint', self.fingerprint))
 
-class accounts_config(object):
+class accounts_config:
     def __init__(self, cfgdict, base):
         self.accounts = {}
         for addr, cfg in cfgdict.items():
@@ -113,7 +113,7 @@ class accounts_config(object):
         return self.accounts.values()
 
     def show(self, indent):
-        for addr, acc in self.accounts.items():
+        for _addr, acc in self.accounts.items():
             acc.show(indent)
 
     def pop(self):
@@ -135,12 +135,12 @@ def build_listheaders(mailaddr, listid):
     headers['List-Post'] = '<mailto:%s>' % mailaddr
     return headers
 
-class destination(object):
+class destination:
     def __init__(self, toadmin, accounts):
         self.toadmin = toadmin
         self.accounts = accounts
 
-class listaddrs(object):
+class listaddrs:
     '''
     Build an object with the valid list addresses
     addr@domain, addr-owner@domain, addr-bounce@domain
@@ -159,7 +159,7 @@ class listaddrs(object):
         self.addrs[self.bounce] = True
 
     def get_destination(self, msgto, admins, subscribers):
-        if not msgto in self.addrs.keys():
+        if msgto not in self.addrs:
             return None
 
         if self.addrs[msgto]:
@@ -173,7 +173,7 @@ class listaddrs(object):
         print('%*s%-40s: %s' %(indent, '', 'owner', self.owner))
         print('%*s%-40s: %s' %(indent, '', 'bounce', self.bounce))
 
-class archive_config(object):
+class archive_config:
     def __init__(self, aopts, listdir):
         self.incoming = aopts.incoming
         self.plain = aopts.plain
@@ -201,7 +201,7 @@ smime_defaults = {
     'sign'       : True,
 }
 
-class smime_config(object):
+class smime_config:
     def __init__(self, listdir, cfgdict):
         set_defaults(self, smime_defaults, cfgdict)
         self.global_certs = '.certs'
@@ -223,7 +223,7 @@ gpg_defaults = {
     'pgp_backend'      : 'gnupg',
 }
 
-class gpg_config(object):
+class gpg_config:
     def __init__(self, listdir, cfgdict):
         set_defaults(self, gpg_defaults, cfgdict)
         self.armor = True
@@ -243,14 +243,14 @@ class gpg_config(object):
         else:
             print('%*s%-40s: %s' %(indent, '', 'keyring', self.keyring))
 
-class tracking_config(object):
+class tracking_config:
     def __init__(self, listdir):
         self.tracking_file = os.path.join(listdir, 'tracking.yaml')
 
     def show(self, indent):
         print('%*s%-40s: %s' % (indent, '', 'tracking_file', self.tracking_file))
 
-class template_config(object):
+class template_config:
     def __init__(self, listdir):
         self.welcome = os.path.join(listdir, 'template_welcome')
         self.admin = os.path.join(listdir, 'template_admin')
@@ -267,7 +267,7 @@ archive_defaults = {
     'use_maildir' : False,
 }
 
-class archive_options(object):
+class archive_options:
     def __init__(self, cfgdict):
         set_defaults(self, archive_defaults, cfgdict)
 
@@ -277,7 +277,7 @@ list_defaults = {
     'attach_sender_info'  : False,
 }
 
-class list_config(object):
+class list_config:
     def __init__(self, name, cfgdict, maincfgdict=None):
         if maincfgdict is None:
             maincfgdict = {}
@@ -301,8 +301,8 @@ class list_config(object):
         listid = cfgdict.get('listid', self.listaccount.addr.replace('@', '.'))
         self.listheaders = build_listheaders(self.listaccount.addr, listid)
 
-        self.smime = smime_config(self.listdir, maincfgdict.get('smime', None))
-        self.gpg = gpg_config(self.listdir, maincfgdict.get('gpg', None))
+        self.smime = smime_config(self.listdir, maincfgdict.get('smime'))
+        self.gpg = gpg_config(self.listdir, maincfgdict.get('gpg'))
 
         self.admins = accounts_config(get_mandatory('admins', cfgdict, base),
                                       base)
@@ -339,7 +339,7 @@ main_defaults = {
     'use_smtp'    : False,
 }
 
-class main_config(object):
+class main_config:
     def __init__(self, cfgdict):
         set_defaults(self, main_defaults, cfgdict)
         self.maildir = 'maildir'

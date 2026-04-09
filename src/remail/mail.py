@@ -4,25 +4,21 @@
 #
 # Mail message related code
 
-from email.utils import make_msgid, formatdate, parseaddr
-from email import message_from_string, message_from_bytes
+import base64
+import hashlib
+import re
+import smtplib
+import time
+from email import message_from_bytes, message_from_string
+from email.headerregistry import UniqueSingleAddressHeader
+from email.message import EmailMessage
 from email.parser import BytesFeedParser
-from email.generator import Generator
-from email.message import Message, EmailMessage
 from email.policy import EmailPolicy
 from email.policy import default as DefaultPolicy
-from email.headerregistry import UniqueSingleAddressHeader
+from email.utils import make_msgid, parseaddr
 
-import smtplib
-import mailbox
-import hashlib
-import quopri
-import base64
-import time
-import sys
-import re
 
-class sender_info(object):
+class sender_info:
     def __init__(self, msg):
         self.mfrom = msg.get('From')
         self.info = None
@@ -98,7 +94,7 @@ def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
     msgout = parser.close()
 
     # Remove all mail headers
-    for k in msgout.keys():
+    for k in msgout:
         del msgout[k]
 
     # Add the required headers in the proper order
@@ -137,7 +133,7 @@ def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
         print(msgout.as_string())
 
 # Minimal check for a valid email address
-re_mail = re.compile('^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$')
+re_mail = re.compile(r'^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$')
 
 def email_addr_valid(addr):
     return re_mail.match(addr)
@@ -218,7 +214,7 @@ def msg_get_payload_as_string(msg):
     payload.set_payload(msg.get_payload())
 
     for h in payload_valid_mime_headers:
-        if h in msg.keys():
+        if h in msg:
             payload[h] = msg[h]
         elif h == 'Content-Type':
             # Force Content-Type if not set
@@ -324,7 +320,7 @@ def msg_sanitize_outlook(msg):
             else:
                 msg_set_gpg_payload(msg, encpl, 'outlook', addpgp=True)
             return
-        except:
+        except Exception:
             # If one of the above operations fails badly, just ignore it.
             # The unmodified message can either be handled or it will be
             # moderated/frozen. The admin has to deal with it anyway.  This
@@ -366,7 +362,7 @@ def msg_handle_multimix(msg):
                     continue
             # None of the above. Mark it as other
             otherpl.append(payload)
-        except:
+        except Exception:
             # Ignore fails here. This is all best effort
             # guesswork.
             pass
@@ -386,7 +382,7 @@ def decode_base64(msg):
     # Decode base64 encoded text/plain sections
     #
     if msg.get('Content-Transfer-Encoding', '') == 'base64':
-        dec = base64.decodestring(msg.get_payload().encode())
+        dec = base64.decodebytes(msg.get_payload().encode())
         msg.set_payload(dec)
         del msg['Content-Transfer-Encoding']
 

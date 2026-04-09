@@ -4,19 +4,25 @@
 #
 # Mailing list related code
 
-from remail.mail import msg_set_header, msg_force_msg_id, send_mail
-from remail.mail import msg_sanitize_incoming, msg_is_autoreply
-from remail.mail import msg_from_string, sender_info
-from remail.mail import get_raw_email_addr
+from remail.gpg import RemailGPGException
+from remail.gpg import gpg_crypt as gnupg_crypt
+from remail.mail import (
+    msg_force_msg_id,
+    msg_from_string,
+    msg_is_autoreply,
+    msg_sanitize_incoming,
+    msg_set_header,
+    send_mail,
+    sender_info,
+)
+from remail.smime import RemailSmimeException, smime_crypt
 
-from remail.smime import smime_crypt, RemailSmimeException
-from remail.gpg import gpg_crypt as gnupg_crypt, RemailGPGException
 try:
     from remail.sequoia import gpg_crypt as sequoia_crypt
 except ImportError:
-    sequoia_crypt = None
-from remail.tracking import account_tracking
+    sequoia_crypt = None  # type: ignore[misc]
 from remail.config import accounts_config, gpg_config, smime_config
+from remail.tracking import account_tracking
 
 
 def get_pgp_backend(gpgcfg, account, checkkey=True):
@@ -27,20 +33,18 @@ def get_pgp_backend(gpgcfg, account, checkkey=True):
         return sequoia_crypt(gpgcfg, account, checkkey)
     return gnupg_crypt(gpgcfg, account, checkkey)
 
-from email.utils import make_msgid, formatdate, getaddresses, parseaddr
-from email.policy import EmailPolicy
-from flufl.bounce import all_failures
-
-from ruamel.yaml import YAML
-
 import mailbox
 import os
 import re
+from email.utils import formatdate, getaddresses, parseaddr
+
+from flufl.bounce import all_failures
+from ruamel.yaml import YAML
 
 mustquote = re.compile(r'[][\\()<>@,:;".]')
 escapedquote = re.compile(r'[\\"]')
 
-class maillist(object):
+class maillist:
     '''
     A class representing a mailing list
 
@@ -370,7 +374,7 @@ class maillist(object):
     def get_destination(self, msg):
         # Handle the case where someone put several addresses on To:
 
-        for name, to in getaddresses(msg.get_all('To', [])):
+        for _name, to in getaddresses(msg.get_all('To', [])):
             dest = self.config.listaddrs.get_destination(to, self.config.admins,
                                                          self.config.subscribers)
             if dest:
@@ -390,7 +394,7 @@ class maillist(object):
             elif not account.use_transport:
                 self.gpg.check_key(account)
 
-class maillist_checker(object):
+class maillist_checker:
     '''
     Trivial wrapper around the list to check and show the subscriber
     configuration.

@@ -4,16 +4,16 @@
 #
 # Utilities, RemailException and assorted stuff
 
-import traceback
-import syslog
-import time
-import sys
 import os
+import sys
+import syslog
+import traceback
+
 
 class RemailException(Exception):
     pass
 
-class logger(object):
+class logger:
     '''
     Logger implementation which can log on stderr or syslog
     and provides a verbose mode to emit debug log messages

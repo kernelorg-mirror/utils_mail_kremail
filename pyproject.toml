@@ -33,12 +33,89 @@ test = [
     "pytest",
     "pysequoia >= 0.1.24",
 ]
+lint = [
+    "ruff",
+    "mypy",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "S",      # flake8-bandit
+]
+ignore = [
+    "E501",   # line too long (let formatter handle it)
+    "UP031",  # percent format -- existing code style
+    "S603",   # subprocess call with shell=False (gnupg uses it)
+    "S607",   # start process with partial path
+    "S108",   # probable insecure usage of temp dir
+    "S110",   # try-except-pass
+    "S112",   # try-except-continue
+    "SIM102", # collapsible-if -- readability preference
+    "SIM103", # return-bool-condition-directly
+    "SIM108", # ternary -- readability preference
+    "SIM110", # reimplemented-builtin -- readability preference
+    "SIM115", # open-file-with-context-handler -- existing code style
+    "E741",   # ambiguous variable name -- existing code style
+    "E402",   # module-import-not-at-top -- existing code structure
+    "S324",   # insecure hash -- sha1 used for MIME boundary, not crypto
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]  # allow assert in tests
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+# Relax untyped checks while we incrementally add type annotations
+disallow_untyped_defs = false
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+module = [
+    "gnupg.*",
+    "pyinotify.*",
+    "flufl.*",
+    "ruamel.*",
+    "pysequoia.*",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# These modules use dynamic attribute setting (set_defaults) and
+# subclass untyped externals that mypy can't follow.
+module = [
+    "remail.config",
+    "remail.remaild",
+]
+disable_error_code = ["attr-defined", "misc", "union-attr"]
+
+[[tool.mypy.overrides]]
+# mail.py uses email.policy internals that aren't fully typed
+module = "remail.mail"
+disable_error_code = ["attr-defined"]
+
+[[tool.mypy.overrides]]
+# maillist uses optional self.gpg/self.smime that can be None
+module = "remail.maillist"
+disable_error_code = ["union-attr", "assignment"]
 
 [project.scripts]
 remail-daemon = "remail.cmd_daemon:main"
