@@ -69,7 +69,7 @@ class smime_crypt(object):
             raise RemailSmimeException(txt)
 
         txt = '/emailAddress=%s' %account.addr
-        if str(subj) != txt:
+        if str(subj).find(txt) < 0:
             txt = 'Account %s. ' % account.addr
             txt += 'S/MIME cert %s is not matching: %s' % (crt, subj)
             raise RemailSmimeException(txt)
