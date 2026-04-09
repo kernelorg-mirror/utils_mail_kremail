@@ -1,13 +1,13 @@
 [build-system]
 requires = ["setuptools>=64"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "remail"
 version = "0.14"
 description = "Encrypted mailing list processor"
 license = "GPL-2.0-only"
-requires-python = ">= 3.6"
+requires-python = ">= 3.10"
 
 authors = [
     {name = "Thomas Gleixner", email = "tglx@linutronix.de"},
@@ -25,8 +25,16 @@ dependencies = [
     "ruamel.yaml >= 0.16.5",
 ]
 
+[project.optional-dependencies]
+test = [
+    "pytest",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
 
 [project.scripts]
 remail-daemon = "remail.cmd_daemon:main"
