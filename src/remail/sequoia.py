@@ -11,13 +11,9 @@ from remail.mail import get_raw_email_addr
 
 from pysequoia import Cert, encrypt, decrypt, armor, ArmorKind
 
+from remail.gpg import RemailGPGException, RemailGPGKeyException
+
 import os
-
-class RemailGPGException(Exception):
-    pass
-
-class RemailGPGKeyException(Exception):
-    pass
 
 class gpg_sender_info(object):
     def __init__(self, cert, sigs):

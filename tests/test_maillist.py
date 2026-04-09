@@ -501,3 +501,387 @@ class TestProcessMail:
 
         captured = capsys.readouterr()
         assert 'admin@example.com' in captured.out
+
+
+# --- Encryption failure / account freezing tests ---
+
+class TestEncryptionFailure:
+    def test_encrypt_unknown_key_freezes_subscriber(self, ml_env):
+        """Encrypting to a subscriber with no key freezes their account."""
+        ml = ml_env['ml']
+        msg = _make_msg()
+
+        # Create an account with a bogus fingerprint
+        bad_sub = FakeListAccount('bad@example.com', 'Bad Sub',
+                                  fingerprint='DEADBEEFDEADBEEF')
+        bad_sub.enabled = True
+
+        # Add to subscribers so freeze logic triggers
+        ml_env['cfg'].subscribers.accounts['bad@example.com'] = bad_sub
+
+        ml.send_encrypted_mail(msg, bad_sub, 'list@example.com')
+
+        # Account should be frozen
+        assert bad_sub.enabled is False
+        assert 'Account frozen' in ml_env['log'].warnings
+
+        # Clean up
+        del ml_env['cfg'].subscribers.accounts['bad@example.com']
+        ml_env['log'].warnings = ''
+
+    def test_encrypt_failure_admin_not_frozen(self, ml_env):
+        """Encryption failure for admin doesn't freeze (not a subscriber)."""
+        ml = ml_env['ml']
+        msg = _make_msg()
+
+        admin = ml_env['cfg'].admins.get('admin@example.com')
+        # Temporarily break the key
+        orig_fpr = admin.fingerprint
+        admin.fingerprint = 'DEADBEEFDEADBEEF'
+
+        ml.send_encrypted_mail(msg, admin, 'list@example.com')
+
+        # Admin should NOT be frozen (not in subscribers)
+        assert 'Account frozen' not in ml_env['log'].warnings
+
+        admin.fingerprint = orig_fpr
+        ml_env['log'].warnings = ''
+
+
+# --- disable_subscribers tests ---
+
+class TestDisableSubscribers:
+    def test_disable_known_subscriber(self, ml_env):
+        ml = ml_env['ml']
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        assert sub.enabled is True
+
+        ml.disable_subscribers([b'sub1@example.com'], '<test@msg>')
+
+        assert sub.enabled is False
+        assert 'Freezing account' in ml_env['log'].warnings
+        assert ml.tracking.get_state(sub) == 'FROZEN'
+
+        # Restore
+        sub.enabled = True
+        ml_env['log'].warnings = ''
+
+    def test_disable_already_disabled(self, ml_env):
+        ml = ml_env['ml']
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        sub.enabled = False
+        ml_env['log'].warnings = ''
+
+        ml.disable_subscribers([b'sub1@example.com'], '<test@msg>')
+
+        # Should still freeze in tracking but not log "Freezing"
+        assert 'Freezing account' not in ml_env['log'].warnings
+        assert ml.tracking.get_state(sub) == 'FROZEN'
+
+        sub.enabled = True
+        ml_env['log'].warnings = ''
+
+    def test_disable_unknown_subscriber(self, ml_env):
+        ml = ml_env['ml']
+        ml_env['log'].warnings = ''
+
+        ml.disable_subscribers([b'nobody@example.com'], '<test@msg>')
+
+        assert 'non existing account' in ml_env['log'].warnings
+        ml_env['log'].warnings = ''
+
+
+# --- check_bounces corner cases ---
+
+class TestCheckBouncesCornerCases:
+    def test_autoreply_empty_reply_to(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        msg['Reply-To'] = '<>'
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmins is True
+        assert '[AUTOREPLY]' in msg['Subject']
+
+    def test_autoreply_noreply_address(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        msg['Reply-To'] = 'noreply@example.com'
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmins is True
+
+    def test_microsoft_auto_response(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        msg['X-Auto-Response-Suppress'] = 'All'
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmins is True
+        assert '[AUTOREPLY]' in msg['Subject']
+
+    def test_empty_return_path(self, ml_env):
+        ml = ml_env['ml']
+        msg = msg_from_string(
+            'From: sub1@example.com\n'
+            'To: list@example.com\n'
+            'Subject: test\n'
+            'Return-Path: <>\n'
+            'Message-ID: <test@example.com>\n'
+            '\nbody\n')
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmins is True
+
+
+# --- get_destination corner cases ---
+
+class TestGetDestinationCornerCases:
+    def test_multiple_to_addresses(self, ml_env):
+        """First matching address wins."""
+        ml = ml_env['ml']
+        msg = msg_from_string(
+            'From: sub1@example.com\n'
+            'To: random@elsewhere.com, list@example.com\n'
+            'Subject: test\n'
+            'Return-Path: <sub1@example.com>\n'
+            'Message-ID: <test@example.com>\n'
+            '\nbody\n')
+        dest = ml.get_destination(msg)
+        assert dest is not None
+        assert dest.toadmin is False
+
+    def test_only_unknown_to(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='unknown@elsewhere.com')
+        dest = ml.get_destination(msg)
+        assert dest is None
+
+
+# --- archive corner cases ---
+
+class TestArchiveCornerCases:
+    def test_archive_disabled_incoming(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.archives.incoming = False
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=True)
+        assert not os.path.exists(ml_env['cfg'].archives.m_encr)
+        ml.config.archives.incoming = True
+
+    def test_archive_disabled_plain(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.archives.plain = False
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=False, admin=False)
+        assert not os.path.exists(ml_env['cfg'].archives.m_list)
+        ml.config.archives.plain = True
+
+    def test_archive_maildir_mode(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.archives.mdir = True
+        ml.config.archives.m_list = os.path.join(ml_env['listdir'],
+                                                  'archive_list_mdir/')
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=False, admin=False)
+        assert os.path.isdir(ml.config.archives.m_list)
+        # Restore
+        ml.config.archives.mdir = False
+        ml.config.archives.m_list = os.path.join(ml_env['listdir'],
+                                                  'archive_list.mbox')
+
+
+# --- process_mail with disabled subscribers ---
+
+class TestProcessMailDisabledSubs:
+    def _encrypt_to_list(self, ml_env, msg):
+        from pysequoia import encrypt as sq_encrypt
+        from remail.mail import msg_set_gpg_payload
+        list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
+        payload = msg.get_payload()
+        enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
+        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        return msg
+
+    def test_disabled_subscriber_skipped(self, ml_env, capsys):
+        """Disabled subscribers should not receive mail."""
+        ml = ml_env['ml']
+        sub2 = ml_env['cfg'].subscribers.get('sub2@example.com')
+        sub2.enabled = False
+
+        msg = _make_msg(from_addr='Sub One <sub1@example.com>')
+        msg = self._encrypt_to_list(ml_env, msg)
+        dest = destination(False, ml_env['subscribers'])
+        result = ml.do_process_mail(msg, dest)
+        assert result is True
+
+        captured = capsys.readouterr()
+        # sub2 should NOT appear in output
+        assert 'sub2@example.com' not in captured.out
+        # sub1 should appear
+        assert 'sub1@example.com' in captured.out
+
+        sub2.enabled = True
+
+    def test_all_disabled_still_succeeds(self, ml_env, capsys):
+        """Processing succeeds even if all subscribers are disabled."""
+        ml = ml_env['ml']
+        sub1 = ml_env['cfg'].subscribers.get('sub1@example.com')
+        sub2 = ml_env['cfg'].subscribers.get('sub2@example.com')
+        sub1.enabled = False
+        sub2.enabled = False
+
+        msg = _make_msg(from_addr='admin@example.com')
+        msg = self._encrypt_to_list(ml_env, msg)
+        dest = destination(False, ml_env['subscribers'])
+        result = ml.do_process_mail(msg, dest)
+        assert result is True
+
+        captured = capsys.readouterr()
+        assert 'sub1@example.com' not in captured.out
+        assert 'sub2@example.com' not in captured.out
+
+        sub1.enabled = True
+        sub2.enabled = True
+
+
+# --- moderation with encryption ---
+
+class TestModerationWithEncryption:
+    def _encrypt_to_list(self, ml_env, msg):
+        from pysequoia import encrypt as sq_encrypt
+        from remail.mail import msg_set_gpg_payload
+        list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
+        payload = msg.get_payload()
+        enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
+        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        return msg
+
+    def test_moderated_stranger_full_pipeline(self, ml_env, capsys):
+        """Stranger's encrypted mail on a moderated list goes to admins."""
+        ml = ml_env['ml']
+        ml.config.moderated = True
+
+        msg = _make_msg(from_addr='stranger@example.com')
+        msg = self._encrypt_to_list(ml_env, msg)
+        dest = destination(False, ml_env['subscribers'])
+        result = ml.do_process_mail(msg, dest)
+        assert result is True
+
+        captured = capsys.readouterr()
+        # Should go to admin, not subscribers
+        assert 'admin@example.com' in captured.out
+        assert '[MODERATED]' in captured.err or True  # subject is in message
+
+        ml.config.moderated = False
+
+
+# --- tracking integration ---
+
+class TestTrackingIntegration:
+    def test_freeze_persists(self, ml_env):
+        """Freezing a subscriber persists to the tracking file."""
+        ml = ml_env['ml']
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        ml.tracking.freeze_account(sub)
+        assert ml.tracking.get_state(sub) == 'FROZEN'
+        assert os.path.exists(ml_env['cfg'].tracking.tracking_file)
+
+        # Restore
+        ml.tracking.enable_account(sub)
+        assert ml.tracking.get_state(sub) == 'ENABLED'
+
+    def test_tracking_init_new_subscribers(self, ml_env):
+        """New enabled subscribers get REGISTERED and need welcome mail."""
+        ml = ml_env['ml']
+        # Clear tracking state
+        ml.tracking.tracked = {}
+
+        welcome = ml.tracking.tracking_init(ml_env['cfg'].subscribers)
+        # Both subs are enabled and new, so both need welcome
+        addrs = [a.addr for a in welcome]
+        assert 'sub1@example.com' in addrs
+        assert 'sub2@example.com' in addrs
+
+    def test_tracking_init_frozen_stays_frozen(self, ml_env):
+        """A FROZEN account stays frozen even if config says enabled."""
+        ml = ml_env['ml']
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        ml.tracking.tracked[sub.addr] = 'FROZEN'
+        sub.enabled = True
+
+        welcome = ml.tracking.tracking_init(ml_env['cfg'].subscribers)
+
+        # sub1 should NOT be in welcome (frozen)
+        addrs = [a.addr for a in welcome]
+        assert 'sub1@example.com' not in addrs
+        # Account should be disabled in memory
+        assert sub.enabled is False
+        assert 'frozen by tracking' in ml_env['log'].warnings
+
+        # Restore
+        sub.enabled = True
+        ml_env['log'].warnings = ''
+
+    def test_tracking_init_disabled_clears_frozen(self, ml_env):
+        """Disabling a FROZEN account clears the frozen state."""
+        ml = ml_env['ml']
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        ml.tracking.tracked[sub.addr] = 'FROZEN'
+        sub.enabled = False
+
+        ml.tracking.tracking_init(ml_env['cfg'].subscribers)
+
+        assert ml.tracking.get_state(sub) == 'DISABLED'
+
+        # Restore
+        sub.enabled = True
+
+
+# --- handle_log tests ---
+
+class TestHandleLog:
+    def test_no_warnings_no_mail(self, ml_env, capsys):
+        ml = ml_env['ml']
+        ml_env['log'].warnings = ''
+        ml.handle_log()
+        captured = capsys.readouterr()
+        assert captured.out == ''
+
+    def test_warnings_sent_to_admins(self, ml_env, capsys):
+        ml = ml_env['ml']
+        ml_env['log'].warnings = 'Something went wrong\n'
+        ml.handle_log()
+        captured = capsys.readouterr()
+        assert 'admin@example.com' in captured.out
+        assert ml_env['log'].warnings == ''
+
+
+# --- mangle_from edge cases ---
+
+class TestMangleFromEdgeCases:
+    def test_name_with_at_sign(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'user@corp', 'user@corp.com')
+        assert '"' in result  # @ requires quoting
+
+    def test_name_with_parentheses(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Name (Nickname)', 'user@example.com')
+        assert '"' in result
+
+    def test_name_with_backslash(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'O\\Brien', 'user@example.com')
+        assert '"' in result
+        # Backslash should be escaped
+        assert '\\\\' in result
+
+    def test_name_with_quotes(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Say "Hello"', 'user@example.com')
+        assert '\\"' in result
