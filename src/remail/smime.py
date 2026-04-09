@@ -140,6 +140,21 @@ class smime_crypt(object):
             return self.smime_is_multipart_signed(msg)
         return False
 
+    def _extract_certs(self, data):
+        '''
+        Try to extract certificates from PKCS7 data (PEM or DER).
+        Returns a list of certs, or empty list on failure.
+        '''
+        try:
+            return pkcs7.load_pem_pkcs7_certificates(data)
+        except Exception:
+            pass
+        try:
+            return pkcs7.load_der_pkcs7_certificates(data)
+        except Exception:
+            pass
+        return []
+
     def smime_verify(self, msg, sinfo):
         '''
         Handle S/MIME signed message: extract signer cert and return
@@ -151,29 +166,29 @@ class smime_crypt(object):
         '''
         mfrom = get_raw_email_addr(msg['From'])
 
-        # Extract signer certificates from the PKCS7 structure
-        msg_bytes = msg.as_bytes()
-        try:
-            certs = pkcs7.load_pem_pkcs7_certificates(msg_bytes)
-        except Exception:
-            certs = pkcs7.load_der_pkcs7_certificates(msg_bytes)
-
-        if certs:
-            sinfo.info = smime_sender_info(certs[0])
-        else:
-            sinfo.info = smime_sender_info(None)
-
-        # Extract the signed content
+        certs = []
         if self.smime_is_multipart_signed(msg):
-            # For multipart/signed, the first part is the content
+            # For multipart/signed, the signature is in the second part
             payloads = msg.get_payload()
-            if payloads and len(payloads) >= 1:
-                msgout = payloads[0]
-                msg_set_header(msg, 'Signature-Id', mfrom)
-                return msg_from_bytes(msgout.as_bytes())
+            if payloads and len(payloads) >= 2:
+                sig_part = payloads[1]
+                sig_data = sig_part.get_payload(decode=True)
+                if sig_data:
+                    certs = self._extract_certs(sig_data)
 
+                sinfo.info = smime_sender_info(certs[0] if certs else None)
+                msg_set_header(msg, 'Signature-Id', mfrom)
+                return msg_from_bytes(payloads[0].as_bytes())
+        else:
+            # For application/pkcs7-mime signed-data, the whole payload
+            # is the PKCS7 structure
+            payload = msg.get_payload(decode=True)
+            if payload:
+                certs = self._extract_certs(payload)
+
+        sinfo.info = smime_sender_info(certs[0] if certs else None)
         msg_set_header(msg, 'Signature-Id', mfrom)
-        return msg_from_bytes(msg_bytes)
+        return msg_from_bytes(msg.as_bytes())
 
     def smime_decrypt(self, msg, sinfo):
         '''
