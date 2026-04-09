@@ -2,16 +2,19 @@
 
 .. _remail_installation:
 
-remail installation guide
-=========================
+Installation
+============
 
 General
 -------
 
-The recommended installation procedure is via the package management system
-of your distribution. Manual installation is surely possible and the
-various bits and pieces including their default or recommended locations on
-the target are documented in the packaging files.
+remail can be installed directly from the source tree using pip::
+
+    pip install .
+
+To include the optional pysequoia PGP backend::
+
+    pip install .[sequoia]
 
 By default the daemon is disabled as it requires configuration.
 
@@ -23,36 +26,38 @@ Run the list daemon on a machine which is not publicly accessible and
 ensure that no untrusted users can access it. It can be run in a VM with
 the sole purpose of running the encrypted mailing list. As the private keys
 of the list are stored on that machine the setup requires deep
-understanding of IT security. It's outside the scope of this documentation
+understanding of IT security. It is outside the scope of this documentation
 to provide guidance on this.
 
 
 Dependencies
 ------------
 
-remail requires Python 3 and depends on the following python packages:
+remail requires Python 3.10 or later and depends on the following Python
+packages:
 
-  - python3-M2Crypto
-  - python3-gnupg
-  - python3-yaml
+  - ``cryptography`` -- S/MIME encryption and decryption
+  - ``python-gnupg`` -- PGP encryption via GnuPG (default PGP backend)
+  - ``flufl.bounce`` -- bounce message detection
+  - ``ruamel.yaml`` -- YAML configuration parsing
+  - ``pyinotify`` -- inotify-based maildir watching (daemon mode)
 
-Note, that on Debian 10 python3-M2Crypto is not available, but can be
-installed as a Debian package from the testing repository.
+These are installed automatically when using pip.
 
-Further the systems needs to have:
+Optional dependencies:
 
-  - A mail transport agent which handles the transport of the mails to an
-    outgoing SMTP server.
+  - ``pysequoia`` -- alternative PGP backend using the Sequoia PGP library.
+    Does not require a ``gpg`` binary on the system. Install with
+    ``pip install .[sequoia]``.
 
-  - A mail retriever agent or some other mechanism which can fetch or
-    handle incoming mail and deliver it to remails maildir.
+When using the default ``gnupg`` PGP backend, the system also needs:
 
-The initial deployment of the list daemon which was used to handle
-development of mitigations for embargoed hardware security vulnerabilities
-uses postfix and getmail, but that's only one of various possibilites.
+  - GnuPG (``gpg`` or ``gpg2`` binary)
 
-As the choice of tools depends on the setup and the situation under which
-the system is deployed, there is no documentation provided here. It's a
-prerequisite that an administrator who wants to deploy remail is familiar
-with these kind of tools.
+The system additionally needs:
 
+  - A mail transport agent (e.g. postfix, exim) which handles delivery of
+    outgoing mail to an SMTP relay.
+
+  - A mail retrieval agent or other mechanism (e.g. getmail, fetchmail)
+    which fetches incoming mail and delivers it to remail's maildir.

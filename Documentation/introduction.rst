@@ -5,7 +5,8 @@
 Introduction
 ============
 
-remail is a very simplistic mailing list tool which provides encryption.
+remail is a mailing list tool which provides end-to-end encryption for
+small groups of subscribers.
 
 Why yet another mailing list tool?
 ----------------------------------
@@ -64,7 +65,7 @@ It has no integration into SMTP server transports or filters because it
 makes no sense to deploy such a sensitive mechanism on a public facing
 machine.
 
-It does not come with GUI and managenent tools. A crypto mailing list is
+It does not come with GUI and management tools. A crypto mailing list is
 subscribers only for obvious reasons and not meant to handle a large amount
 of subscribers. It's meant for secure communications of a small group of
 people without having the hassle of keeping Cc lists up to date and

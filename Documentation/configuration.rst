@@ -64,27 +64,77 @@ The public S/MIME certificates are verified against the CA certificates
 which are provided and managed by the remail base administrator as part of
 the base configuration.
 
+PGP backend selection
+---------------------
+
+remail supports two PGP backends, configured via the ``pgp_backend``
+option in ``remail.yaml``:
+
+gnupg (default)
+^^^^^^^^^^^^^^^
+
+Uses the ``python-gnupg`` library which shells out to the ``gpg`` binary.
+Keys are stored in a GnuPG keyring (``pubring.kbx``) in each list's
+``.gnupg/`` directory. Create and manage the private keys and subscriber
+keyrings with the GPG tool of your choice.
+
+To use this backend (the default)::
+
+    gpg:
+      pgp_backend: gnupg
+
+sequoia
+^^^^^^^
+
+Uses the ``pysequoia`` library which provides PGP operations via the
+Sequoia PGP Rust library. This backend does not require a ``gpg`` binary
+on the system.
+
+Keys are stored as individual ASCII-armored ``.asc`` files in each list's
+``.pgpkeys/`` directory, named by fingerprint (e.g.
+``ABCD1234...5678.asc``).
+
+To use this backend::
+
+    gpg:
+      pgp_backend: sequoia
+
+The ``pysequoia`` package must be installed (``pip install .[sequoia]``).
+
 Key storage format
 ------------------
 
-GPG
-^^^
+GPG (gnupg backend)
+^^^^^^^^^^^^^^^^^^^
 
-GPG keys are stored using the storage format of gnugp. Create and manage
-the private keys and the subscriber keyrings with the GPG tool of your
-choice.
+GPG keys are stored in a GnuPG keyring in each list's ``.gnupg/``
+directory. Use the ``gpg`` or ``gpg2`` tool to manage keys::
+
+    gpg2 --no-default-keyring --keyring=.gnupg/pubring.kbx --import key.asc
+
+GPG (sequoia backend)
+^^^^^^^^^^^^^^^^^^^^^
+
+Keys are stored as individual ``.asc`` files in each list's ``.pgpkeys/``
+directory. Each file contains one ASCII-armored public key, named by
+the key's fingerprint::
+
+    .pgpkeys/ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
+
+The list's own private key must also be stored in this directory for
+decryption to work.
 
 S/MIME
 ^^^^^^
 
-S/MIME .key and .crt files are stored in pem format and have to follow
-the following naming convention.
+S/MIME ``.key`` and ``.crt`` files are stored in PEM format and follow
+this naming convention:
 
 Private keys (list keys):
-  email@address.domain.key
+  ``email@address.domain.key``
 
 Public certificates (list and subscribers):
-  email@address.domain.crt
+  ``email@address.domain.crt``
 
 Using git for configuration management
 --------------------------------------

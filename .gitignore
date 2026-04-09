@@ -30,3 +30,4 @@ uv.lock
 
 # Documentation artifacts
 Documentation/output/
+Documentation/_build/

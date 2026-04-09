@@ -2,29 +2,35 @@
 
 .. _remail_contribute:
 
-remail contribution notes
-=========================
+Contributing
+============
 
 Repository
 ----------
 
 remail is hosted on git.kernel.org:
 
- git://git.kernel.org/pub/scm/linux/kernel/git/tglx/remail.git
-
-Web-interface is available at:
-
- https://git.kernel.org/pub/scm/linux/kernel/git/tglx/remail.git/
+  https://git.kernel.org/pub/scm/linux/kernel/git/mricon/remail.git/
 
 
-Mailinglist
------------
+Running the tests
+-----------------
 
-remail has it's own mailing list (very low volume).
+remail uses pytest for testing. To run the test suite::
 
- https://dl.linutronix.de/mailman/listinfo/remail
+    pip install .[test,sequoia]
+    pytest tests/
 
-To post to the list, you don't have to be subscribed. Just send mail to
-remail@linutronix.de after reading these notes about netiquette:
+The test suite covers the mail processing utilities, S/MIME operations
+(using the ``cryptography`` library), PGP operations (both the ``gnupg``
+and ``sequoia`` backends), mailing list logic, and configuration parsing.
 
- https://people.kernel.org/tglx/notes-about-netiquette
+Tests generate real keys and certificates and perform actual
+encryption/decryption round-trips. No mocking of crypto operations.
+
+
+Reporting issues
+----------------
+
+Please report bugs and feature requests via the issue tracker or by
+sending mail to the maintainers.
