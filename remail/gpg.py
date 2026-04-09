@@ -80,7 +80,7 @@ class gpg_crypt(object):
             if uid.find('<') >= 0:
                 if uid.find(maddr) >= 0:
                     return
-            elif uid == addr:
+            elif uid == addr.lower():
                 return
 
         txt = 'Account address/alias %s' % addr
