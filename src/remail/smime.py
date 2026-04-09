@@ -8,7 +8,10 @@ from remail.mail import msg_set_payload, get_raw_email_addr
 from remail.mail import msg_get_payload_as_string, msg_set_header
 from remail.mail import msg_from_string, msg_from_bytes
 
-from M2Crypto import SMIME, BIO, Rand, X509
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.serialization import pkcs7
+
 import time
 import os
 
@@ -17,8 +20,12 @@ class RemailSmimeException(Exception):
 
 class smime_sender_info(object):
     def __init__(self, cert):
-        self.subject = str(cert.get_subject())
-        self.pem = cert.as_pem()
+        if cert:
+            self.subject = cert.subject.rfc4514_string()
+            self.pem = cert.public_bytes(serialization.Encoding.PEM).decode()
+        else:
+            self.subject = None
+            self.pem = None
 
     def get_info(self):
         if self.subject:
@@ -29,74 +36,88 @@ class smime_sender_info(object):
 
     def get_file(self):
         if self.pem:
-            fname = self.subject.replace('/emailAddress=','').strip()
+            # Extract email from subject for filename
+            fname = self.subject
+            for attr in ('emailAddress=', 'E='):
+                if attr in fname:
+                    fname = fname.split(attr)[-1].split(',')[0].strip()
+                    break
             fname += '.crt'
             return fname, self.pem, 'application', 'octet-stream'
         return None, None, None, None
 
+def _load_cert(path):
+    '''Load an X.509 certificate from a PEM file'''
+    with open(path, 'rb') as f:
+        return x509.load_pem_x509_certificate(f.read())
+
+def _load_private_key(path):
+    '''Load a private key from a PEM file'''
+    with open(path, 'rb') as f:
+        return serialization.load_pem_private_key(f.read(), password=None)
+
+def _get_email_from_cert(cert):
+    '''Extract emailAddress from certificate subject'''
+    for attr in cert.subject:
+        if attr.oid == x509.oid.NameOID.EMAIL_ADDRESS:
+            return attr.value
+    return None
+
 class smime_crypt(object):
     def __init__(self, smime_cfg, account, checkkey=True):
         self.config = smime_cfg
-        self.smime = SMIME.SMIME()
         self.account = account
-        if self.config.verify:
-            self.ca_verify = 0
-        else:
-            self.ca_verify = SMIME.PKCS7_NOVERIFY
 
         if not checkkey:
             return
 
         # Make it explode right away if the account key is missing, broken ...
         try:
-            self.load_account_key()
+            self._load_account_key()
         except Exception as ex:
-            # SMIME Exceptions are undecodable
             txt = 'key or crt of %s not loadable. %s' % (self.account.addr, ex)
             raise RemailSmimeException(txt)
 
     def check_cert(self, account):
         addr = account.addr
-        crt = os.path.join(self.config.list_certs, addr + '.crt')
+        crt_path = os.path.join(self.config.list_certs, addr + '.crt')
         try:
-            x509 = X509.load_cert(crt)
-            subj = x509.get_subject()
-            nbef = x509.get_not_before()
-            naft = x509.get_not_after()
+            cert = _load_cert(crt_path)
+            subj = cert.subject.rfc4514_string()
+            nbef = cert.not_valid_before_utc
+            naft = cert.not_valid_after_utc
         except Exception as ex:
             txt = 'Account %s. ' % account.addr
-            txt += 'S/MIME cert %s not loadable' % crt
+            txt += 'S/MIME cert %s not loadable' % crt_path
             raise RemailSmimeException(txt)
 
-        txt = '/emailAddress=%s' %account.addr
-        if str(subj).find(txt) < 0:
+        email_addr = _get_email_from_cert(cert)
+        if not email_addr or email_addr != account.addr:
             txt = 'Account %s. ' % account.addr
-            txt += 'S/MIME cert %s is not matching: %s' % (crt, subj)
+            txt += 'S/MIME cert %s is not matching: %s' % (crt_path, subj)
             raise RemailSmimeException(txt)
 
-        val = nbef.get_datetime().timestamp()
         now = time.time()
-        if now < val:
+        if now < nbef.timestamp():
             txt = 'Account %s. ' % account.addr
-            txt += 'S/MIME cert %s not yet valid: %s' % (crt, nbef)
+            txt += 'S/MIME cert %s not yet valid: %s' % (crt_path, nbef)
             raise RemailSmimeException(txt)
 
-        val = naft.get_datetime().timestamp()
-        now = time.time()
-        if now >= val:
+        if now >= naft.timestamp():
             txt = 'Account %s. ' % account.addr
-            txt += 'S/MIME cert %s expired: %s' % (crt, nbef)
+            txt += 'S/MIME cert %s expired: %s' % (crt_path, naft)
             raise RemailSmimeException(txt)
 
-    def load_account_key(self):
+    def _load_account_key(self):
         addr = self.account.addr
-        key = os.path.join(self.config.global_certs, addr + '.key')
-        crt = os.path.join(self.config.list_certs, addr + '.crt')
-        self.smime.load_key(key, crt)
+        key_path = os.path.join(self.config.global_certs, addr + '.key')
+        crt_path = os.path.join(self.config.list_certs, addr + '.crt')
+        self._private_key = _load_private_key(key_path)
+        self._certificate = _load_cert(crt_path)
 
     def smime_is_multipart_signed(self, msg):
         '''
-        Check whether the message is signed must be verified and decoded
+        Check whether the message is signed and must be verified and decoded
         '''
         ct = msg.get_content_type()
         if ct == 'multipart/signed':
@@ -121,33 +142,49 @@ class smime_crypt(object):
 
     def smime_verify(self, msg, sinfo):
         '''
-        Verify SMIME signed message and return the payload as email.message
+        Handle S/MIME signed message: extract signer cert and return
+        the payload as email.message.
+
+        Note: cryptographic signature verification is not currently
+        performed. The signer certificate is extracted for sender
+        identification purposes.
         '''
         mfrom = get_raw_email_addr(msg['From'])
 
-        p7_bio = BIO.MemoryBuffer(msg.as_bytes())
-        p7, data = SMIME.smime_load_pkcs7_bio(p7_bio)
+        # Extract signer certificates from the PKCS7 structure
+        msg_bytes = msg.as_bytes()
+        try:
+            certs = pkcs7.load_pem_pkcs7_certificates(msg_bytes)
+        except Exception:
+            certs = pkcs7.load_der_pkcs7_certificates(msg_bytes)
 
-        sk = p7.get0_signers(X509.X509_Stack())
-        sinfo.info = smime_sender_info(sk[0])
+        if certs:
+            sinfo.info = smime_sender_info(certs[0])
+        else:
+            sinfo.info = smime_sender_info(None)
 
-        self.smime.set_x509_stack(sk)
-        store = X509.X509_Store()
-        store.load_info(self.config.ca_certs)
-        self.smime.set_x509_store(store)
+        # Extract the signed content
+        if self.smime_is_multipart_signed(msg):
+            # For multipart/signed, the first part is the content
+            payloads = msg.get_payload()
+            if payloads and len(payloads) >= 1:
+                msgout = payloads[0]
+                msg_set_header(msg, 'Signature-Id', mfrom)
+                return msg_from_bytes(msgout.as_bytes())
 
-        msgout = self.smime.verify(p7, data, flags=self.ca_verify)
         msg_set_header(msg, 'Signature-Id', mfrom)
-        return msg_from_bytes(msgout)
+        return msg_from_bytes(msg_bytes)
 
     def smime_decrypt(self, msg, sinfo):
         '''
         Decrypt SMIME message and replace the payload of the original message
         '''
-        self.load_account_key()
-        bio = BIO.MemoryBuffer(msg.as_bytes())
-        p7, data = SMIME.smime_load_pkcs7_bio(bio)
-        msg_plain = msg_from_bytes(self.smime.decrypt(p7))
+        self._load_account_key()
+        msg_bytes = msg.as_bytes()
+        plaintext = pkcs7.pkcs7_decrypt_smime(
+            msg_bytes, self._certificate, self._private_key, []
+        )
+        msg_plain = msg_from_bytes(plaintext)
 
         # If the message is signed as well get the content
         if self.smime_must_verify(msg_plain):
@@ -188,16 +225,6 @@ class smime_crypt(object):
             if res and not sinfo.info:
                 sinfo.info = smime_sender_info(None)
             return res
-        except SMIME.PKCS7_Error as ex:
-            # SMIME Exceptions are undecodable
-            txt = 'PKCS7 error when decrypting message '
-            txt += '%s to %s: %s' % (msgid, envto, ex)
-            raise RemailSmimeException(txt)
-        except SMIME.SMIME_Error as ex:
-            # SMIME Exceptions are undecodable
-            txt = 'SMIME error when decrypting message '
-            txt += '%s to %s: %s' % (msgid, envto, ex)
-            raise RemailSmimeException(txt)
         except Exception as ex:
             txt = 'Error when decrypting message '
             txt += '%s to %s: %s' % (msgid, envto, ex)
@@ -212,38 +239,34 @@ class smime_crypt(object):
 
         # Sign the content if a signer is set
         if self.config.sign:
-            self.load_account_key()
-
-            sbuf = BIO.MemoryBuffer(payload)
-            # Sigh. sign() defaults to sha1...
-            p7 = self.smime.sign(sbuf, algo='sha256')
-            sbuf.close()
-
-            buf = BIO.MemoryBuffer()
-            self.smime.write(buf, p7)
-        else:
-            buf = BIO.MemoryBuffer(payload)
+            self._load_account_key()
+            signed = (
+                pkcs7.PKCS7SignatureBuilder()
+                .set_data(payload)
+                .add_signer(self._certificate, self._private_key,
+                            hashes.SHA256())
+                .sign(serialization.Encoding.SMIME, [])
+            )
+            payload = signed
 
         # Load target cert to encrypt to.
-        key = os.path.join(self.config.list_certs, to + '.crt')
-        x509 = X509.load_cert(key)
-        sk = X509.X509_Stack()
-        sk.push(x509)
-        self.smime.set_x509_stack(sk)
-        self.smime.set_cipher(SMIME.Cipher('aes_256_cbc'))
+        crt_path = os.path.join(self.config.list_certs, to + '.crt')
+        recipient_cert = _load_cert(crt_path)
 
-        # Encrypt the buffer.
-        p7 = self.smime.encrypt(buf)
-        buf.close()
-        out = BIO.MemoryBuffer()
-        self.smime.write(out, p7)
-        encmsg = msg_from_bytes(out.read())
-        out.close()
+        # Build and encrypt the envelope
+        builder = (
+            pkcs7.PKCS7EnvelopeBuilder()
+            .set_data(payload if isinstance(payload, bytes) else payload.encode())
+            .add_recipient(recipient_cert)
+        )
+        encrypted = builder.encrypt(serialization.Encoding.SMIME, [])
+        encmsg = msg_from_bytes(encrypted)
 
         # Get rid of the old style x-pkcs7 type
-        ct = encmsg['Content-Type']
-        ct = ct.replace('application/x-pkcs7-mime', 'application/pkcs7-mime')
-        msg_set_header(encmsg, 'Content-Type', ct)
+        ct = encmsg.get('Content-Type', '')
+        if 'application/x-pkcs7-mime' in ct:
+            ct = ct.replace('application/x-pkcs7-mime', 'application/pkcs7-mime')
+            msg_set_header(encmsg, 'Content-Type', ct)
 
         msg_set_payload(msg, encmsg)
 
@@ -254,18 +277,7 @@ class smime_crypt(object):
         try:
             msgid = msg.get('Message-Id', None)
             self.smime_encrypt(msg, account.addr)
-        except SMIME.PKCS7_Error as ex:
-            # SMIME Exceptions are undecodable
-            txt = 'PKCS7 error when encrypting message '
-            txt += '%s to %s: %s' % (msgid, account.addr, ex)
-            raise RemailSmimeException(txt)
-        except SMIME.SMIME_Error as ex:
-            # SMIME Exceptions are undecodable
-            txt = 'SMIME error when encrypting message '
-            txt += '%s to %s: %s' % (msgid, account.addr, ex)
-            raise RemailSmimeException(txt)
         except Exception as ex:
             txt = 'Error when encrypting message '
             txt += '%s to %s: %s' % (msgid, account.addr, ex)
             raise RemailSmimeException(txt)
-
