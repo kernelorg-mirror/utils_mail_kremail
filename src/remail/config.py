@@ -220,6 +220,7 @@ gpg_defaults = {
     'always_trust'     : True,
     'sign'             : True,
     'gpgbinary'        : 'gpg',
+    'pgp_backend'      : 'gnupg',
 }
 
 class gpg_config(object):
@@ -229,13 +230,18 @@ class gpg_config(object):
         self.home = '.gnupg'
         self.keyring = os.path.join(listdir, '.gnupg', 'pubring.kbx')
         self.keyring = os.path.normpath(self.keyring)
+        self.keydir = os.path.join(listdir, '.pgpkeys')
+        self.keydir = os.path.normpath(self.keydir)
 
     def show(self, indent):
         print('%*sGPG:' % (indent, ''))
         indent += 2
         show_attrs(self, gpg_defaults, indent)
         print('%*s%-40s: %s' %(indent, '', 'home', self.home))
-        print('%*s%-40s: %s' %(indent, '', 'keyring', self.keyring))
+        if self.pgp_backend == 'sequoia':
+            print('%*s%-40s: %s' %(indent, '', 'keydir', self.keydir))
+        else:
+            print('%*s%-40s: %s' %(indent, '', 'keyring', self.keyring))
 
 class tracking_config(object):
     def __init__(self, listdir):

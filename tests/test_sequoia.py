@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+import datetime
+import os
+import pytest
+
+from pysequoia import Cert
+
+from remail.mail import msg_from_string, sender_info
+from remail.sequoia import (
+    RemailGPGException,
+    RemailGPGKeyException,
+    gpg_crypt,
+    gpg_sender_info,
+    _load_certs_from_dir,
+)
+
+
+def _generate_cert(user_id):
+    return Cert.generate(user_id=user_id)
+
+
+def _write_cert_public(keydir, cert):
+    """Write public key to keydir for _load_certs_from_dir tests."""
+    os.makedirs(keydir, exist_ok=True)
+    path = os.path.join(keydir, cert.fingerprint + '.asc')
+    with open(path, 'w') as f:
+        f.write(str(cert))
+    return path
+
+
+def _make_gpg_crypt(cfg, account, certs, checkkey=True):
+    """Create a gpg_crypt instance with pre-loaded in-memory certs.
+
+    pysequoia doesn't round-trip secret key material through
+    serialization, so we inject the in-memory Cert objects (which
+    retain secrets) directly.
+    """
+    gc = gpg_crypt(cfg, account, checkkey=False)
+    gc.certs = certs
+    if checkkey:
+        gc._check_key(gc.certs, account)
+        gc._check_key(gc.certs, account, private=True)
+    return gc
+
+
+class FakeGpgConfig:
+    def __init__(self, keydir, sign=True):
+        self.keydir = keydir
+        self.sign = sign
+        self.armor = True
+        self.pgp_backend = 'sequoia'
+
+
+class FakeAccount:
+    def __init__(self, addr, name='Test User', fingerprint=None,
+                 gpg_plain=False, strict_uid=True, aliases=None):
+        self.addr = addr
+        self.name = name
+        self.fingerprint = fingerprint
+        self.gpg_plain = gpg_plain
+        self.strict_uid = strict_uid
+        self.aliases = aliases or []
+
+
+@pytest.fixture
+def sequoia_env(tmp_path):
+    """Set up a complete sequoia test environment with keys.
+
+    Certs are kept in memory (where they retain secret key material)
+    and injected directly, since pysequoia does not round-trip secret
+    keys through serialization.
+    """
+    list_addr = 'list@example.com'
+    sub_addr = 'subscriber@example.com'
+
+    keydir = str(tmp_path / 'pgpkeys')
+    os.makedirs(keydir)
+
+    # Generate keys in memory (retains secret material)
+    list_cert = _generate_cert('Test List <list@example.com>')
+    sub_cert = _generate_cert('Test Subscriber <subscriber@example.com>')
+
+    # Write public keys to disk for _load_certs_from_dir tests
+    _write_cert_public(keydir, list_cert)
+    _write_cert_public(keydir, sub_cert)
+
+    # Pre-build certs dict with secret-bearing certs
+    certs = {
+        list_cert.fingerprint: list_cert,
+        sub_cert.fingerprint: sub_cert,
+    }
+
+    cfg = FakeGpgConfig(keydir)
+    list_account = FakeAccount(list_addr, 'Test List',
+                               fingerprint=list_cert.fingerprint)
+    sub_account = FakeAccount(sub_addr, 'Test Subscriber',
+                              fingerprint=sub_cert.fingerprint)
+
+    return {
+        'cfg': cfg,
+        'keydir': keydir,
+        'certs': certs,
+        'list_account': list_account,
+        'sub_account': sub_account,
+        'list_cert': list_cert,
+        'sub_cert': sub_cert,
+    }
+
+
+# --- Helper tests ---
+
+class TestLoadCerts:
+    def test_load_from_dir(self, sequoia_env):
+        certs = _load_certs_from_dir(sequoia_env['keydir'])
+        assert len(certs) == 2
+        assert sequoia_env['list_cert'].fingerprint in certs
+        assert sequoia_env['sub_cert'].fingerprint in certs
+
+    def test_load_from_empty_dir(self, tmp_path):
+        certs = _load_certs_from_dir(str(tmp_path))
+        assert len(certs) == 0
+
+    def test_load_from_nonexistent_dir(self):
+        certs = _load_certs_from_dir('/nonexistent/path')
+        assert len(certs) == 0
+
+
+# --- sender_info tests ---
+
+class TestGpgSenderInfo:
+    def test_with_cert(self, sequoia_env):
+        info = gpg_sender_info(sequoia_env['list_cert'], [])
+        assert 'GPG' in info.get_info()
+        assert 'list@example.com' in info.get_info()
+
+    def test_without_cert(self):
+        info = gpg_sender_info(None, [])
+        assert 'No further information' in info.get_info()
+
+    def test_get_file_with_cert(self, sequoia_env):
+        info = gpg_sender_info(sequoia_env['list_cert'], [])
+        fname, data, maintype, subtype = info.get_file()
+        assert fname == 'list@example.com.gpg'
+        assert 'PGP PUBLIC KEY' in data
+
+    def test_get_file_without_cert(self):
+        info = gpg_sender_info(None, [])
+        fname, data, maintype, subtype = info.get_file()
+        assert fname is None
+
+
+# --- Init and key checking tests ---
+
+class TestInit:
+    def test_init_valid(self, sequoia_env):
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             sequoia_env['certs'])
+        assert len(gc.certs) == 2
+
+    def test_init_missing_key(self, sequoia_env):
+        bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
+        with pytest.raises(RemailGPGKeyException, match='No public key'):
+            _make_gpg_crypt(sequoia_env['cfg'], bad_account,
+                            sequoia_env['certs'])
+
+    def test_init_checkkey_false(self, sequoia_env):
+        bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
+        gc = _make_gpg_crypt(sequoia_env['cfg'], bad_account,
+                             sequoia_env['certs'], checkkey=False)
+        assert gc.account.addr == 'nobody@example.com'
+
+
+class TestCheckKey:
+    def test_valid_key(self, sequoia_env):
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             sequoia_env['certs'], checkkey=False)
+        gc.check_key(sequoia_env['sub_account'])
+
+    def test_missing_key(self, sequoia_env):
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             sequoia_env['certs'], checkkey=False)
+        bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
+        with pytest.raises(RemailGPGKeyException, match='No public key'):
+            gc.check_key(bad_account)
+
+    def test_expired_key(self, sequoia_env):
+        # Generate a cert, then set its expiration to the past
+        expired_cert = _generate_cert('Expired <expired@example.com>')
+        signer = expired_cert.secrets.certifier()
+        past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=1)
+        expired_cert = expired_cert.set_expiration(past, signer)
+
+        certs = dict(sequoia_env['certs'])
+        certs[expired_cert.fingerprint] = expired_cert
+
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             certs, checkkey=False)
+        expired_account = FakeAccount('expired@example.com',
+                                      fingerprint=expired_cert.fingerprint)
+        with pytest.raises(RemailGPGKeyException, match='expired'):
+            gc.check_key(expired_account)
+
+    def test_wrong_uid_strict(self, sequoia_env):
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             sequoia_env['certs'], checkkey=False)
+        wrong_account = FakeAccount('wrong@example.com',
+                                    fingerprint=sequoia_env['sub_cert'].fingerprint)
+        with pytest.raises(RemailGPGKeyException, match='not in GPG key'):
+            gc.check_key(wrong_account)
+
+    def test_wrong_uid_non_strict(self, sequoia_env, capsys):
+        gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
+                             sequoia_env['certs'], checkkey=False)
+        wrong_account = FakeAccount('wrong@example.com',
+                                    fingerprint=sequoia_env['sub_cert'].fingerprint,
+                                    strict_uid=False)
+        # Should not raise, just print warning
+        gc.check_key(wrong_account)
+        captured = capsys.readouterr()
+        assert 'strict_uid is off' in captured.out
+
+
+# --- Encrypt/decrypt round-trip tests ---
+
+class TestEncryptDecrypt:
+    def _make_msg(self):
+        return msg_from_string(
+            'From: sender@example.com\n'
+            'To: list@example.com\n'
+            'Subject: Test message\n'
+            'Content-Type: text/plain\n'
+            'Message-ID: <test@example.com>\n'
+            '\n'
+            'Hello, this is a test message.\n'
+        )
+
+    def test_encrypt_decrypt_roundtrip(self, sequoia_env):
+        cfg_nosign = FakeGpgConfig(sequoia_env['keydir'], sign=False)
+
+        encryptor = _make_gpg_crypt(cfg_nosign, sequoia_env['list_account'],
+                                    sequoia_env['certs'])
+        msg = self._make_msg()
+        encryptor.encrypt(msg, sequoia_env['sub_account'])
+
+        ct = msg.get_content_type()
+        assert ct == 'multipart/encrypted'
+
+        decryptor = _make_gpg_crypt(cfg_nosign, sequoia_env['sub_account'],
+                                    sequoia_env['certs'])
+        sinfo = sender_info(msg)
+        result = decryptor.decrypt(msg, sinfo)
+        assert result is not None
+
+        body = result.get_payload(decode=True)
+        if body is None:
+            body = result.get_payload()
+        assert 'Hello, this is a test message' in str(body)
+
+    def test_encrypt_sign_decrypt_roundtrip(self, sequoia_env):
+        cfg_sign = FakeGpgConfig(sequoia_env['keydir'], sign=True)
+
+        encryptor = _make_gpg_crypt(cfg_sign, sequoia_env['list_account'],
+                                    sequoia_env['certs'])
+        msg = self._make_msg()
+        encryptor.encrypt(msg, sequoia_env['sub_account'])
+
+        assert msg.get_content_type() == 'multipart/encrypted'
+
+        decryptor = _make_gpg_crypt(cfg_sign, sequoia_env['sub_account'],
+                                    sequoia_env['certs'])
+        sinfo = sender_info(msg)
+        result = decryptor.decrypt(msg, sinfo)
+        assert result is not None
+        assert sinfo.info is not None
+
+    def test_encrypt_inline_decrypt_roundtrip(self, sequoia_env):
+        cfg_nosign = FakeGpgConfig(sequoia_env['keydir'], sign=False)
+
+        sub_account = FakeAccount(
+            sequoia_env['sub_account'].addr,
+            fingerprint=sequoia_env['sub_cert'].fingerprint,
+            gpg_plain=True)
+
+        encryptor = _make_gpg_crypt(cfg_nosign, sequoia_env['list_account'],
+                                    sequoia_env['certs'])
+        msg = self._make_msg()
+        encryptor.encrypt(msg, sub_account)
+
+        decryptor = _make_gpg_crypt(cfg_nosign, sequoia_env['sub_account'],
+                                    sequoia_env['certs'])
+        sinfo = sender_info(msg)
+        result = decryptor.decrypt(msg, sinfo)
+        assert result is not None
+
+    def test_encrypt_missing_key(self, sequoia_env):
+        cfg = FakeGpgConfig(sequoia_env['keydir'], sign=False)
+        encryptor = _make_gpg_crypt(cfg, sequoia_env['list_account'],
+                                    sequoia_env['certs'])
+        msg = self._make_msg()
+        bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
+        with pytest.raises(RemailGPGException, match='No key found'):
+            encryptor.encrypt(msg, bad_account)
+
+    def test_decrypt_plain_non_pgp(self, sequoia_env):
+        """Decrypting a plain text non-PGP message should return it as-is."""
+        cfg = FakeGpgConfig(sequoia_env['keydir'], sign=False)
+        decryptor = _make_gpg_crypt(cfg, sequoia_env['list_account'],
+                                    sequoia_env['certs'])
+        msg = self._make_msg()
+        sinfo = sender_info(msg)
+        result = decryptor.decrypt(msg, sinfo)
+        body = result.get_payload(decode=True)
+        assert b'Hello, this is a test message' in body

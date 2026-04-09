@@ -10,9 +10,22 @@ from remail.mail import msg_from_string, sender_info
 from remail.mail import get_raw_email_addr
 
 from remail.smime import smime_crypt, RemailSmimeException
-from remail.gpg import gpg_crypt, RemailGPGException
+from remail.gpg import gpg_crypt as gnupg_crypt, RemailGPGException
+try:
+    from remail.sequoia import gpg_crypt as sequoia_crypt
+except ImportError:
+    sequoia_crypt = None
 from remail.tracking import account_tracking
 from remail.config import accounts_config, gpg_config, smime_config
+
+
+def get_pgp_backend(gpgcfg, account, checkkey=True):
+    '''Factory for PGP backend based on config'''
+    if gpgcfg.pgp_backend == 'sequoia':
+        if sequoia_crypt is None:
+            raise ImportError('pgp_backend is set to sequoia but pysequoia is not installed')
+        return sequoia_crypt(gpgcfg, account, checkkey)
+    return gnupg_crypt(gpgcfg, account, checkkey)
 
 from email.utils import make_msgid, formatdate, getaddresses, parseaddr
 from email.policy import EmailPolicy
@@ -52,7 +65,7 @@ class maillist(object):
 
         self.gpg = None
         try:
-            self.gpg = gpg_crypt(self.config.gpg, self.config.listaccount)
+            self.gpg = get_pgp_backend(self.config.gpg, self.config.listaccount)
         except Exception as ex:
             if self.enabled:
                 txt = 'Failed to enable gpg. Disabling list %s' %(listcfg.name)
@@ -416,7 +429,7 @@ class maillist_checker(object):
             return
 
         gpgcfg = gpg_config(os.getcwd(), {})
-        gpg = gpg_crypt(gpgcfg, None, checkkey=False)
+        gpg = get_pgp_backend(gpgcfg, None, checkkey=False)
 
         smimecfg = smime_config(os.getcwd(), {})
         smime = smime_crypt(smimecfg, None, checkkey=False)

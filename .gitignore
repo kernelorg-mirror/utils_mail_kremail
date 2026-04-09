@@ -19,6 +19,14 @@ series
 
 # Python artifacts
 *.pyc
+__pycache__/
+*.egg-info/
+.venv/
+uv.lock
+
+# Test/lint artifacts
+.pytest_cache/
+.mypy_cache/
 
 # Documentation artifacts
 Documentation/output/
