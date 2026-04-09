@@ -1,0 +1,503 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+import os
+import pytest
+
+from pysequoia import Cert
+
+from remail.mail import msg_from_string, sender_info
+from remail.maillist import maillist
+from remail.config import (
+    destination,
+    listaddrs,
+    accounts_config,
+    account_config,
+    list_config,
+    tracking_config,
+    template_config,
+    archive_config,
+    archive_options,
+    smime_config,
+    gpg_config,
+)
+from remail.sequoia import gpg_crypt as sequoia_crypt
+from remail.utils import logger
+
+
+def _generate_cert(user_id):
+    return Cert.generate(user_id=user_id)
+
+
+class FakeSmimeConfig:
+    """Minimal smime config with smime disabled."""
+    def __init__(self):
+        self.enabled = False
+
+
+class FakeGpgConfig:
+    def __init__(self, keydir):
+        self.keydir = keydir
+        self.sign = False
+        self.armor = True
+        self.pgp_backend = 'sequoia'
+        self.always_trust = True
+        self.gpgbinary = 'gpg'
+        self.home = keydir
+
+
+class FakeArchiveConfig:
+    def __init__(self, listdir):
+        self.incoming = True
+        self.plain = True
+        self.mdir = False
+        self.m_encr = os.path.join(listdir, 'archive_encr.mbox')
+        self.m_admin = os.path.join(listdir, 'archive_admin.mbox')
+        self.m_list = os.path.join(listdir, 'archive_list.mbox')
+
+
+class FakeTemplateConfig:
+    def __init__(self, listdir):
+        self.welcome = os.path.join(listdir, 'template_welcome')
+        self.admin = os.path.join(listdir, 'template_admin')
+
+
+class FakeTrackingConfig:
+    def __init__(self, listdir):
+        self.tracking_file = os.path.join(listdir, 'tracking.yaml')
+
+
+class FakeListAccount:
+    def __init__(self, addr, name, fingerprint=None):
+        self.addr = addr
+        self.name = name
+        self.fingerprint = fingerprint
+        self.enabled = True
+        self.use_smime = False
+        self.use_transport = False
+        self.gpg_plain = False
+        self.strict_uid = True
+        self.aliases = []
+
+
+class FakeListConfig:
+    def __init__(self, name, listdir, list_account, admins, subscribers,
+                 gpg_cfg, moderated=False, attach_sender_info=False):
+        self.name = name
+        self.enabled = True
+        self.moderated = moderated
+        self.attach_sender_info = attach_sender_info
+        self.listdir = listdir
+        self.listcfg = os.path.join(listdir, 'list.yaml')
+
+        self.listaccount = list_account
+        self.listaddrs = listaddrs(list_account.addr)
+        self.listheaders = {
+            'List-Id': '<%s>' % list_account.addr.replace('@', '.'),
+        }
+
+        self.admins = admins
+        self.subscribers = subscribers
+
+        self.smime = FakeSmimeConfig()
+        self.gpg = gpg_cfg
+
+        self.tracking = FakeTrackingConfig(listdir)
+        self.templates = FakeTemplateConfig(listdir)
+        self.archives = FakeArchiveConfig(listdir)
+
+
+def _make_accounts(account_list):
+    """Build an accounts_config from a list of FakeListAccount objects."""
+    cfgdict = {}
+    for acc in account_list:
+        cfgdict[acc.addr] = {
+            'name': acc.name,
+            'enabled': acc.enabled,
+            'fingerprint': acc.fingerprint,
+            'use_smime': acc.use_smime,
+            'use_transport': acc.use_transport,
+            'gpg_plain': acc.gpg_plain,
+            'strict_uid': acc.strict_uid,
+            'aliases': acc.aliases,
+        }
+    return accounts_config(cfgdict, 'test')
+
+
+@pytest.fixture
+def ml_env(tmp_path):
+    """Set up a complete mailing list test environment."""
+    listdir = str(tmp_path / 'testlist')
+    keydir = str(tmp_path / 'pgpkeys')
+    os.makedirs(listdir)
+    os.makedirs(keydir)
+
+    # Generate keys
+    list_cert = _generate_cert('Test List <list@example.com>')
+    admin_cert = _generate_cert('Admin <admin@example.com>')
+    sub1_cert = _generate_cert('Sub One <sub1@example.com>')
+    sub2_cert = _generate_cert('Sub Two <sub2@example.com>')
+
+    # Write public keys for loading
+    for cert in [list_cert, admin_cert, sub1_cert, sub2_cert]:
+        path = os.path.join(keydir, cert.fingerprint + '.asc')
+        with open(path, 'w') as f:
+            f.write(str(cert))
+
+    # Create templates
+    with open(os.path.join(listdir, 'template_welcome'), 'w') as f:
+        f.write('Subject: Welcome to the list\n\nWelcome $NAME!\n')
+    with open(os.path.join(listdir, 'template_admin'), 'w') as f:
+        f.write('Subject: Admin notification\n\nAdmin notice:\n')
+
+    # Build accounts
+    list_account = FakeListAccount('list@example.com', 'Test List',
+                                   fingerprint=list_cert.fingerprint)
+    admin_account = FakeListAccount('admin@example.com', 'Admin',
+                                    fingerprint=admin_cert.fingerprint)
+    sub1_account = FakeListAccount('sub1@example.com', 'Sub One',
+                                   fingerprint=sub1_cert.fingerprint)
+    sub1_account.aliases = ['sub1-alias@example.com']
+    sub2_account = FakeListAccount('sub2@example.com', 'Sub Two',
+                                   fingerprint=sub2_cert.fingerprint)
+
+    admins = _make_accounts([admin_account])
+    subscribers = _make_accounts([sub1_account, sub2_account])
+
+    gpg_cfg = FakeGpgConfig(keydir)
+
+    list_cfg = FakeListConfig(
+        'test-list', listdir, list_account, admins, subscribers, gpg_cfg)
+
+    log = logger(use_syslog=False, verbose=False)
+
+    # Build certs dict with secret-bearing certs
+    certs = {
+        list_cert.fingerprint: list_cert,
+        admin_cert.fingerprint: admin_cert,
+        sub1_cert.fingerprint: sub1_cert,
+        sub2_cert.fingerprint: sub2_cert,
+    }
+
+    # Build gpg backend manually to inject in-memory certs
+    gpg_backend = sequoia_crypt(gpg_cfg, list_account, checkkey=False)
+    gpg_backend.certs = certs
+
+    # Construct the maillist, bypassing the normal gpg init
+    # by disabling the list first, then re-enabling after injection
+    list_cfg.enabled = False
+    ml = maillist(list_cfg, log, use_smtp=False)
+    list_cfg.enabled = True
+    ml.enabled = True
+    ml.gpg = gpg_backend
+
+    from remail.tracking import account_tracking
+    ml.tracking = account_tracking(list_cfg.tracking, log)
+
+    return {
+        'ml': ml,
+        'cfg': list_cfg,
+        'log': log,
+        'listdir': listdir,
+        'admins': admins,
+        'subscribers': subscribers,
+        'list_account': list_account,
+        'admin_account': admin_account,
+        'sub1_account': sub1_account,
+        'sub2_account': sub2_account,
+        'certs': certs,
+    }
+
+
+def _make_msg(from_addr='sub1@example.com', to_addr='list@example.com',
+              subject='Test Subject', body='Hello, test message.\n'):
+    return msg_from_string(
+        'From: %s\n'
+        'To: %s\n'
+        'Subject: %s\n'
+        'Content-Type: text/plain\n'
+        'Message-ID: <test123@example.com>\n'
+        'Return-Path: <%s>\n'
+        '\n'
+        '%s' % (from_addr, to_addr, subject, from_addr, body)
+    )
+
+
+# --- mangle_from tests ---
+
+class TestMangleFrom:
+    def test_with_name(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Sub One', 'sub1@example.com')
+        assert 'Sub One via test-list' in result
+        assert '<list@example.com>' in result
+
+    def test_without_name(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, '', 'sub1@example.com')
+        assert 'sub1 at example.com via test-list' in result
+        assert '<list@example.com>' in result
+
+    def test_name_with_comma(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Last, First', 'sub1@example.com')
+        # Should be quoted due to comma
+        assert '"' in result
+        assert 'Last, First via test-list' in result
+
+    def test_name_with_dot(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Dr. Smith', 'sub1@example.com')
+        assert '"' in result
+
+    def test_plain_name_no_quoting(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        result = ml.mangle_from(msg, 'Simple Name', 'sub1@example.com')
+        assert '"' not in result
+
+
+# --- get_destination tests ---
+
+class TestGetDestination:
+    def test_post_address(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='list@example.com')
+        dest = ml.get_destination(msg)
+        assert dest is not None
+        assert dest.toadmin is False
+
+    def test_owner_address(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='list-owner@example.com')
+        dest = ml.get_destination(msg)
+        assert dest is not None
+        assert dest.toadmin is True
+
+    def test_bounce_address(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='list-bounce@example.com')
+        dest = ml.get_destination(msg)
+        assert dest is not None
+        assert dest.toadmin is True
+
+    def test_unknown_address(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='unknown@example.com')
+        dest = ml.get_destination(msg)
+        assert dest is None
+
+
+# --- is_subscribed tests ---
+
+class TestIsSubscribed:
+    def test_subscriber(self, ml_env):
+        ml = ml_env['ml']
+        assert ml.is_subscribed('sub1@example.com') is True
+
+    def test_admin(self, ml_env):
+        ml = ml_env['ml']
+        assert ml.is_subscribed('admin@example.com') is True
+
+    def test_subscriber_alias(self, ml_env):
+        ml = ml_env['ml']
+        assert ml.is_subscribed('sub1-alias@example.com') is True
+
+    def test_unknown(self, ml_env):
+        ml = ml_env['ml']
+        assert ml.is_subscribed('stranger@example.com') is False
+
+
+# --- moderate tests ---
+
+class TestModerate:
+    def test_unmoderated_list(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        dest = destination(False, ml_env['subscribers'])
+        ml.moderate(msg, dest, 'stranger@example.com')
+        # Unmoderated: dest unchanged
+        assert dest.toadmin is False
+
+    def test_moderated_subscriber(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.moderated = True
+        msg = _make_msg()
+        dest = destination(False, ml_env['subscribers'])
+        ml.moderate(msg, dest, 'sub1@example.com')
+        # Subscriber: not moderated
+        assert '[MODERATED]' not in msg['Subject']
+
+    def test_moderated_stranger(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.moderated = True
+        msg = _make_msg(from_addr='stranger@example.com')
+        dest = destination(False, ml_env['subscribers'])
+        ml.moderate(msg, dest, 'stranger@example.com')
+        assert '[MODERATED]' in msg['Subject']
+        assert dest.toadmins is True
+
+    def test_moderated_admin(self, ml_env):
+        ml = ml_env['ml']
+        ml.config.moderated = True
+        msg = _make_msg(from_addr='admin@example.com')
+        dest = destination(False, ml_env['subscribers'])
+        ml.moderate(msg, dest, 'admin@example.com')
+        assert '[MODERATED]' not in msg['Subject']
+
+
+# --- modsubject tests ---
+
+class TestModsubject:
+    def test_add_prefix(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(subject='Original Subject')
+        ml.modsubject(msg, '[PREFIX] ')
+        assert msg['Subject'] == '[PREFIX] Original Subject'
+
+    def test_multiple_prefixes(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg(subject='Original')
+        ml.modsubject(msg, '[FIRST] ')
+        ml.modsubject(msg, '[SECOND] ')
+        assert msg['Subject'] == '[SECOND] [FIRST] Original'
+
+
+# --- archive_mail tests ---
+
+class TestArchiveMail:
+    def test_archive_incoming(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=True)
+        assert os.path.exists(ml_env['cfg'].archives.m_encr)
+
+    def test_archive_list(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=False, admin=False)
+        assert os.path.exists(ml_env['cfg'].archives.m_list)
+
+    def test_archive_admin(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        ml.archive_mail(msg, incoming=False, admin=True)
+        assert os.path.exists(ml_env['cfg'].archives.m_admin)
+
+
+# --- encrypt method tests ---
+
+class TestEncrypt:
+    def test_encrypt_gpg(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        encrypted = ml.encrypt(msg, sub)
+        ct = encrypted.get_content_type()
+        assert ct == 'multipart/encrypted'
+
+    def test_encrypt_transport(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        sub = ml_env['cfg'].subscribers.get('sub1@example.com')
+        sub.use_transport = True
+        encrypted = ml.encrypt(msg, sub)
+        # Should NOT be encrypted — transport mode
+        ct = encrypted.get_content_type()
+        assert ct == 'text/plain'
+        sub.use_transport = False  # reset
+
+
+# --- decrypt_mail tests ---
+
+class TestDecryptMail:
+    def test_decrypt_encrypted_to_list(self, ml_env):
+        """Encrypt to the list key, then decrypt through maillist layer."""
+        ml = ml_env['ml']
+        msg = _make_msg()
+
+        # Encrypt to the list account (as an incoming message would be)
+        list_acc = ml_env['cfg'].subscribers.get('sub1@example.com')
+        # Use the gpg backend directly to encrypt to the list key
+        from pysequoia import encrypt as sq_encrypt
+        list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
+        payload = msg.get_payload()
+        enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
+
+        from remail.mail import msg_set_gpg_payload
+        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+
+        assert msg.get_content_type() == 'multipart/encrypted'
+
+        sinfo = sender_info(msg)
+        result = ml.decrypt_mail(msg, sinfo)
+        body = result.get_payload(decode=True)
+        if body is None:
+            body = result.get_payload()
+        assert 'Hello, test message' in str(body)
+
+
+# --- autoreply detection through check_bounces ---
+
+class TestCheckBounces:
+    def test_autoreply_goes_to_admin(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        msg['Auto-Submitted'] = 'auto-replied'
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmins is True
+        assert '[AUTOREPLY]' in msg['Subject']
+
+    def test_normal_mail_unchanged(self, ml_env):
+        ml = ml_env['ml']
+        msg = _make_msg()
+        dest = destination(False, ml_env['subscribers'])
+        ml.check_bounces(msg, dest)
+        assert dest.toadmin is False
+        assert '[AUTOREPLY]' not in msg['Subject']
+
+
+# --- do_process_mail end-to-end ---
+
+class TestProcessMail:
+    def _encrypt_to_list(self, ml_env, msg):
+        """Encrypt a message to the list key, simulating incoming mail."""
+        from pysequoia import encrypt as sq_encrypt
+        from remail.mail import msg_set_gpg_payload
+        list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
+        payload = msg.get_payload()
+        enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
+        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        return msg
+
+    def test_process_encrypted_mail(self, ml_env, capsys):
+        """Process an encrypted mail to the list.
+
+        Uses use_smtp=False so output goes to stdout.
+        """
+        ml = ml_env['ml']
+        msg = _make_msg(from_addr='Sub One <sub1@example.com>')
+        msg = self._encrypt_to_list(ml_env, msg)
+        dest = destination(False, ml_env['subscribers'])
+        result = ml.do_process_mail(msg, dest)
+        assert result is True
+
+        # Check stdout for outgoing messages
+        captured = capsys.readouterr()
+        assert 'sub1@example.com' in captured.out or 'sub2@example.com' in captured.out
+
+    def test_process_to_owner(self, ml_env, capsys):
+        """Encrypted mail to list-owner goes to admins."""
+        ml = ml_env['ml']
+        msg = _make_msg(to_addr='list-owner@example.com')
+        msg = self._encrypt_to_list(ml_env, msg)
+        dest = destination(True, ml_env['admins'])
+        result = ml.do_process_mail(msg, dest)
+        assert result is True
+
+        captured = capsys.readouterr()
+        assert 'admin@example.com' in captured.out

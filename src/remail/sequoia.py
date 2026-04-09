@@ -226,7 +226,8 @@ class gpg_crypt(object):
             # Check for an empty return path which is a good indicator
             # for a mail server message.
             txt = str(ex)
-            if 'no data' in txt.lower() or 'not a pgp' in txt.lower():
+            if ('no data' in txt.lower() or 'not a pgp' in txt.lower()
+                    or 'unexpected eof' in txt.lower()):
                 pass
             else:
                 rp = msg.get('Return-path')
