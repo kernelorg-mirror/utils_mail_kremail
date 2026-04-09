@@ -45,6 +45,7 @@ account_defaults = {
     'use_smime'     : False,
     'use_transport' : False,
     'gpg_plain'     : False,
+    'strict_uid'    : True,
 }
 
 class account_config(object):

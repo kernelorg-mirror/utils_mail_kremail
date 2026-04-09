@@ -72,7 +72,7 @@ class gpg_crypt(object):
         # Verify that the private key is there as well
         self._check_key(self.gpg.list_keys(True), self.account, private=True)
 
-    def _check_key_addr(self, key, addr):
+    def _check_key_addr(self, key, addr, strict=True):
         maddr = '<%s>' %addr
         maddr = maddr.lower()
         for uid in key['uids']:
@@ -87,7 +87,10 @@ class gpg_crypt(object):
         txt += ' not in GPG key %s\nuids: ' % key['fingerprint']
         for uid in key['uids']:
             txt += ' %s' %uid
-        raise RemailGPGKeyException(txt)
+        if strict:
+            raise RemailGPGKeyException(txt)
+        txt += '\n  strict_uid is off, continuing anyway'
+        print(txt)
 
     def _check_key_expiry(self, key, addr):
         exp = key['expires']
@@ -107,9 +110,9 @@ class gpg_crypt(object):
                 continue
 
             # Validate that it's the right one
-            self._check_key_addr(key, account.addr)
+            self._check_key_addr(key, account.addr, account.strict_uid)
             for alias in account.aliases:
-                self._check_key_addr(key, alias)
+                self._check_key_addr(key, alias, account.strict_uid)
             self._check_key_expiry(key, account.addr)
             return
 
