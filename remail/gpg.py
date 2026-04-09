@@ -62,6 +62,7 @@ class gpg_crypt(object):
         self.gpg = gnupg.GPG(gnupghome=self.config.home,
                              gpgbinary=self.config.gpgbinary,
                              keyring=self.config.keyring)
+        self.gpg.encoding = 'utf-8'
         self.keys = self.gpg.list_keys()
 
         if not checkkey:
