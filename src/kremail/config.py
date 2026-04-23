@@ -247,7 +247,6 @@ class openpgp_config:
     def __init__(self, listdir, cfgdict):
         check_legacy_remail_keys(cfgdict, 'openpgp block')
         set_defaults(self, openpgp_defaults, cfgdict)
-        self.armor = True
         self.keydir = os.path.join(listdir, '.pgpkeys')
         self.keydir = os.path.normpath(self.keydir)
 

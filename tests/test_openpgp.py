@@ -127,10 +127,10 @@ class TestLoadCerts:
 
 # --- sender_info tests ---
 
-class TestGpgSenderInfo:
+class TestOpenPGPSenderInfo:
     def test_with_cert(self, sequoia_env):
         info = openpgp_sender_info(sequoia_env['list_cert'], [])
-        assert 'GPG' in info.get_info()
+        assert 'OpenPGP' in info.get_info()
         assert 'list@example.com' in info.get_info()
 
     def test_without_cert(self):
@@ -140,7 +140,7 @@ class TestGpgSenderInfo:
     def test_get_file_with_cert(self, sequoia_env):
         info = openpgp_sender_info(sequoia_env['list_cert'], [])
         fname, data, maintype, subtype = info.get_file()
-        assert fname == 'list@example.com.gpg'
+        assert fname == 'list@example.com.asc'
         assert 'PGP PUBLIC KEY' in data
 
     def test_get_file_without_cert(self):
@@ -205,7 +205,7 @@ class TestCheckKey:
                              sequoia_env['certs'], checkkey=False)
         wrong_account = FakeAccount('wrong@example.com',
                                     fingerprint=sequoia_env['sub_cert'].fingerprint)
-        with pytest.raises(KremailOpenPGPKeyException, match='not in GPG key'):
+        with pytest.raises(KremailOpenPGPKeyException, match='not in OpenPGP key'):
             gc.check_key(wrong_account)
 
     def test_wrong_uid_non_strict(self, sequoia_env, capsys):

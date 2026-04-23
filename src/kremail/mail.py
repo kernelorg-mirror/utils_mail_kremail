@@ -28,7 +28,7 @@ class sender_info:
         if self.info:
             info += self.info.get_info()
         else:
-            info += 'No GPG/SMIME info available'
+            info += 'No OpenPGP/S/MIME info available'
         return info
 
     def store_in_msg(self, msg):
@@ -43,7 +43,7 @@ class sender_info:
         if not self.info:
             return
 
-        # Check whether the GPG key or the S/MIME cert is
+        # Check whether the OpenPGP key or the S/MIME cert is
         # available and attach it.
         fname, data, maintype, subtype = self.info.get_file()
         if fname:
@@ -165,7 +165,7 @@ def msg_set_header(msg, hdr, txt):
     '''
     Set new or replace a message header
     '''
-    # Sanitize the header first. Broken Outlook GPG payloads
+    # Sanitize the header first. Broken Outlook PGP payloads
     # come with wreckaged headers.
     txt = re_rmlfcr.sub(' ', txt)
 
@@ -291,12 +291,12 @@ def msg_sanitize_outlook(msg):
         return
 
     # Try to find the payload part which actually contains the
-    # magically wrapped outlook GPG data.
+    # magically wrapped outlook PGP data.
     # Two variants:
     # 1) random filenames provided as a plain attachement
     #    without PGP envelope
     # 2) GpgOL_MIME_structure.txt contains a fully enveloped
-    #   PGP payload with the proper headers.
+    #    PGP payload with the proper headers.
     # Of course everything can be base64 encoded as well...
     for payload in msg.get_payload():
         try:
@@ -345,7 +345,7 @@ def msg_handle_multimix(msg):
         return
 
     fnames = ['msg.asc', 'encrypted.asc']
-    gpgpl = 0
+    pgppl = 0
     otherpl = []
 
     payloads = msg.get_payload()
@@ -353,12 +353,12 @@ def msg_handle_multimix(msg):
         try:
             ct = payload.get_content_type()
             if ct == 'application/pgp-encrypted':
-                gpgpl += 1
+                pgppl += 1
                 continue
             elif ct == 'application/octet-stream':
                 fname = payload.get_filename(None)
-                if gpgpl == 1 and fname in fnames:
-                    gpgpl += 1
+                if pgppl == 1 and fname in fnames:
+                    pgppl += 1
                     continue
             # None of the above. Mark it as other
             otherpl.append(payload)
@@ -367,7 +367,7 @@ def msg_handle_multimix(msg):
             # guesswork.
             pass
 
-    if gpgpl != 2:
+    if pgppl != 2:
         return
 
     # Remove the irrelevant payload parts
@@ -388,7 +388,7 @@ def decode_base64(msg):
 
 def decode_alternative(msg):
     '''
-    Deal with weird MUAs which put the GPG encrypted text/plain
+    Deal with weird MUAs which put the PGP encrypted text/plain
     part into a multipart/alternative mail.
     '''
     ct = msg.get_content_type()
