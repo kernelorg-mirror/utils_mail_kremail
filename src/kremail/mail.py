@@ -20,21 +20,21 @@ from email.utils import make_msgid, parseaddr
 
 class sender_info:
     def __init__(self, msg):
-        self.mfrom = msg.get('From')
+        self.mfrom = msg.get("From")
         self.info = None
 
     def get_info(self):
-        info = 'Sent from: %s\n' %self.mfrom
+        info = "Sent from: %s\n" % self.mfrom
         if self.info:
             info += self.info.get_info()
         else:
-            info += 'No OpenPGP/S/MIME info available'
+            info += "No OpenPGP/S/MIME info available"
         return info
 
     def store_in_msg(self, msg):
         # Convert the message into a multipart/mixed message
         ct = msg.get_content_type()
-        if ct != 'multipart/mixed':
+        if ct != "multipart/mixed":
             msg.make_mixed()
 
         # Attach the sender information as plain/text
@@ -47,24 +47,27 @@ class sender_info:
         # available and attach it.
         fname, data, maintype, subtype = self.info.get_file()
         if fname:
-            if maintype != 'plain':
-                msg.add_attachment(data, filename=fname, maintype=maintype,
-                                   subtype=subtype)
+            if maintype != "plain":
+                msg.add_attachment(
+                    data, filename=fname, maintype=maintype, subtype=subtype
+                )
             else:
                 msg.add_attachment(data, filename=fname)
 
+
 def send_smtp(msg, to, sender):
-    '''
+    """
     A dumb localhost only SMTP delivery mechanism. No point in trying
     to implement the world of SMTP again. KISS rules!
 
     Any exception from the smtp transport is propagated to the caller
-    '''
-    to = msg['To']
-    server = smtplib.SMTP('localhost')
+    """
+    to = msg["To"]
+    server = smtplib.SMTP("localhost")
     server.ehlo()
     server.send_message(msg, sender, [to])
     server.quit()
+
 
 def msg_copy_headers(msgout, msg, headers):
     for key in headers:
@@ -72,19 +75,20 @@ def msg_copy_headers(msgout, msg, headers):
         if val:
             msgout[key] = val
 
-def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
-              origfrom=None):
-    '''
+
+def send_mail(
+    msg, account, mfrom, sender, listheaders, use_smtp, logger, origfrom=None
+):
+    """
     Send mail to the account. Make sure that the message is correct and all
     required headers and only necessary headers are in the outgoing mail.
-    '''
+    """
 
     # Clone the default policy (utf-8=false) and map the X-Original-From
     # header to UniqueSingleAddressHeader. Otherwise this is treated as
     # unspecified header.
     policy = DefaultPolicy.clone()
-    policy.header_factory.map_to_type('X-Original-From',
-                                      UniqueSingleAddressHeader)
+    policy.header_factory.map_to_type("X-Original-From", UniqueSingleAddressHeader)
 
     # Convert to EmailMessage with the modified default policy so both
     # smptlib.send_message() and the stdout dump keep the headers properly
@@ -98,33 +102,50 @@ def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
         del msgout[k]
 
     # Add the required headers in the proper order
-    msgout['Return-path'] = sender
-    msg_copy_headers(msgout, msg, ['Date'])
-    msgout['From'] = mfrom
-    msgout['To'] = account.addr
+    msgout["Return-path"] = sender
+    msg_copy_headers(msgout, msg, ["Date"])
+    msgout["From"] = mfrom
+    msgout["To"] = account.addr
 
-    msg_copy_headers(msgout, msg, ['Subject', 'In-Reply-To', 'References',
-                                   'User-Agent', 'MIME-Version', 'Charset',
-                                   'Message-ID'])
+    msg_copy_headers(
+        msgout,
+        msg,
+        [
+            "Subject",
+            "In-Reply-To",
+            "References",
+            "User-Agent",
+            "MIME-Version",
+            "Charset",
+            "Message-ID",
+        ],
+    )
 
     # Add the list headers
     for key, val in listheaders.items():
         msgout[key] = val
 
-    msg_copy_headers(msgout, msg, ['Content-Type', 'Content-Disposition',
-                                   'Content-Transfer-Encoding',
-                                   'Content-Language'])
+    msg_copy_headers(
+        msgout,
+        msg,
+        [
+            "Content-Type",
+            "Content-Disposition",
+            "Content-Transfer-Encoding",
+            "Content-Language",
+        ],
+    )
 
     if origfrom:
-        msgout['X-Original-From'] = origfrom
+        msgout["X-Original-From"] = origfrom
 
-    msgout['Envelope-To'] = get_raw_email_addr(account.addr)
+    msgout["Envelope-To"] = get_raw_email_addr(account.addr)
 
     # Set unixfrom with the current date/time
-    msgout.set_unixfrom('From kremail ' + time.ctime(time.time()))
+    msgout.set_unixfrom("From kremail " + time.ctime(time.time()))
 
     if len(msgout.defects):
-        logger.log_warn('Outgoing email has defects: %s\n' %msgout.defects)
+        logger.log_warn("Outgoing email has defects: %s\n" % msgout.defects)
 
     # Send it out
     if use_smtp:
@@ -132,57 +153,67 @@ def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
     else:
         print(msgout.as_string())
 
+
 # Minimal check for a valid email address
-re_mail = re.compile(r'^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$')
+re_mail = re.compile(r"^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$")
+
 
 def email_addr_valid(addr):
     return re_mail.match(addr)
 
+
 def get_raw_email_addr(addr):
-    '''
+    """
     Return the raw mail address, name and brackets stripped off.
-    '''
+    """
     return parseaddr(addr)[1]
+
 
 def msg_from_string(txt):
     policy = EmailPolicy(utf8=True)
     return message_from_string(txt, policy=policy)
 
+
 def msg_from_bytes(txt):
     policy = EmailPolicy(utf8=True)
     return message_from_bytes(txt, policy=policy)
 
+
 def msg_force_msg_id(msg, name):
     # Make sure this has a message ID
-    id = msg.get('Message-ID', None)
+    id = msg.get("Message-ID", None)
     if not id:
-        id = make_msgid(name.split('@')[0])
-        msg_set_header(msg, 'Message-ID', id)
+        id = make_msgid(name.split("@")[0])
+        msg_set_header(msg, "Message-ID", id)
 
-re_rmlfcr = re.compile('[\r\n]')
+
+re_rmlfcr = re.compile("[\r\n]")
+
 
 def msg_set_header(msg, hdr, txt):
-    '''
+    """
     Set new or replace a message header
-    '''
+    """
     # Sanitize the header first. Broken Outlook PGP payloads
     # come with wreckaged headers.
-    txt = re_rmlfcr.sub(' ', txt)
+    txt = re_rmlfcr.sub(" ", txt)
 
     if msg.get(hdr):
         msg.replace_header(hdr, txt)
     else:
         msg[hdr] = txt
 
+
 payload_valid_mime_headers = [
-    'Content-Description',
-    'Content-Transfer-Encoding',
-    'Content-Disposition',
-    'Content-Language',
-    'Content-Type',
-    'Charset',
-    'Mime-Version',
+    "Content-Description",
+    "Content-Transfer-Encoding",
+    "Content-Disposition",
+    "Content-Language",
+    "Content-Type",
+    "Charset",
+    "Mime-Version",
 ]
+
 
 def is_payload_header(hdr):
     for h in payload_valid_mime_headers:
@@ -190,13 +221,14 @@ def is_payload_header(hdr):
             return True
     return False
 
+
 def msg_set_payload(msg, payload):
-    '''
+    """
     Set the payload of a message.
-    '''
+    """
     msg.clear_content()
 
-    if payload.get_content_type() == 'text/plain':
+    if payload.get_content_type() == "text/plain":
         pl = payload.get_content()
         msg.set_content(pl)
     else:
@@ -206,54 +238,61 @@ def msg_set_payload(msg, payload):
                 msg_set_header(msg, h, val)
         msg.set_payload(pl)
 
+
 def msg_get_payload_as_string(msg):
-    '''
+    """
     Get the payload with the associated and relevant headers
-    '''
+    """
     payload = EmailMessage()
     payload.set_payload(msg.get_payload())
 
     for h in payload_valid_mime_headers:
         if h in msg:
             payload[h] = msg[h]
-        elif h == 'Content-Type':
+        elif h == "Content-Type":
             # Force Content-Type if not set
             # to avoid confusing gmail
-            payload[h] = 'text/plain'
+            payload[h] = "text/plain"
 
     return payload.as_string()
 
+
 def msg_set_openpgp_payload(msg, encpl, bseed, addpgp=False):
     # Create the message boundary
-    boundary = hashlib.sha1('.'.join(bseed).encode()).hexdigest() + '-' * 3
+    boundary = hashlib.sha1(".".join(bseed).encode()).hexdigest() + "-" * 3
 
-    content = '--%s\n' % boundary
-    content += 'Content-Type: application/pgp-encrypted\n'
-    content += 'Content-Disposition: attachment\n\n'
-    content += 'Version: 1\n\n'
-    content += '--%s\n' % boundary
-    content += 'Content-Type: application/octet-stream\n'
+    content = "--%s\n" % boundary
+    content += "Content-Type: application/pgp-encrypted\n"
+    content += "Content-Disposition: attachment\n\n"
+    content += "Version: 1\n\n"
+    content += "--%s\n" % boundary
+    content += "Content-Type: application/octet-stream\n"
     content += 'Content-Disposition: attachment; filename="msg.asc"\n\n'
     if addpgp:
-        content += '-----BEGIN PGP MESSAGE-----\n\n'
-    content += encpl + '\n'
+        content += "-----BEGIN PGP MESSAGE-----\n\n"
+    content += encpl + "\n"
     if addpgp:
-        content += '-----END PGP MESSAGE-----\n\n'
-    content += '--%s--\n' % boundary
+        content += "-----END PGP MESSAGE-----\n\n"
+    content += "--%s--\n" % boundary
 
     msg_set_payload(msg, msg_from_string(content))
-    msg_set_header(msg, 'Mime-Version', '1')
-    msg_set_header(msg, 'Content-Type',
-                   'multipart/encrypted; protocol="application/pgp-encrypted";boundary="%s"' % (boundary))
-    msg_set_header(msg, 'Content-Disposition', 'inline')
+    msg_set_header(msg, "Mime-Version", "1")
+    msg_set_header(
+        msg,
+        "Content-Type",
+        'multipart/encrypted; protocol="application/pgp-encrypted";boundary="%s"'
+        % (boundary),
+    )
+    msg_set_header(msg, "Content-Disposition", "inline")
+
 
 def msg_strip_html(msg):
-    '''
+    """
     Strip html from msg
-    '''
+    """
 
     ct = msg.get_content_type()
-    if ct != 'multipart/alternative':
+    if ct != "multipart/alternative":
         return
 
     boundary = msg.get_boundary(None)
@@ -261,7 +300,7 @@ def msg_strip_html(msg):
     stripped = False
 
     for m in payload:
-        if m.get_content_type() == 'text/html':
+        if m.get_content_type() == "text/html":
             payload.remove(m)
             stripped = True
 
@@ -276,18 +315,19 @@ def msg_strip_html(msg):
         # Recreate the multipart message
         content = 'Content-type: multipart/mixed; boundary="%s"\n\n' % boundary
         for m in payload:
-            content += '--%s\n' % boundary
+            content += "--%s\n" % boundary
             content += m.as_string()
-            content += '\n'
-        content += '--%s--\n' % boundary
+            content += "\n"
+        content += "--%s--\n" % boundary
         msg_set_payload(msg, msg_from_string(content))
 
+
 def msg_sanitize_outlook(msg):
-    '''
+    """
     Oh well ...
-    '''
+    """
     ct = msg.get_content_type()
-    if ct != 'multipart/mixed':
+    if ct != "multipart/mixed":
         return
 
     # Try to find the payload part which actually contains the
@@ -300,11 +340,10 @@ def msg_sanitize_outlook(msg):
     # Of course everything can be base64 encoded as well...
     for payload in msg.get_payload():
         try:
-            if payload.get_content_type() != 'application/octet-stream':
+            if payload.get_content_type() != "application/octet-stream":
                 continue
 
-            fnames = ['msg.gpg', 'msg.asc', 'encrypted.asc',
-                      'GpgOL_MIME_structure.txt']
+            fnames = ["msg.gpg", "msg.asc", "encrypted.asc", "GpgOL_MIME_structure.txt"]
 
             fname = payload.get_filename(None)
             if fname not in fnames:
@@ -315,10 +354,10 @@ def msg_sanitize_outlook(msg):
             # Check whether the payload is a fully enveloped PGP payload or
             # just the unwrapped msg.gpg/asc file.
             tmpmsg = message_from_string(encpl)
-            if tmpmsg.get_content_type() == 'multipart/encrypted':
+            if tmpmsg.get_content_type() == "multipart/encrypted":
                 msg_set_payload(msg, tmpmsg)
             else:
-                msg_set_openpgp_payload(msg, encpl, 'outlook', addpgp=True)
+                msg_set_openpgp_payload(msg, encpl, "outlook", addpgp=True)
             return
         except Exception:
             # If one of the above operations fails badly, just ignore it.
@@ -328,8 +367,9 @@ def msg_sanitize_outlook(msg):
             # code.
             continue
 
+
 def msg_handle_multimix(msg):
-    '''
+    """
     Magic format used by dwmw2's devolution plugin to prevent
     exchange from wreckaging mail. It's kinda valid, but sigh...
 
@@ -339,12 +379,12 @@ def msg_handle_multimix(msg):
      - application/octed-stream
 
     Make it look like a sane PGP application/encrypted mail
-    '''
+    """
     ct = msg.get_content_type()
-    if ct != 'multipart/mixed':
+    if ct != "multipart/mixed":
         return
 
-    fnames = ['msg.asc', 'encrypted.asc']
+    fnames = ["msg.asc", "encrypted.asc"]
     pgppl = 0
     otherpl = []
 
@@ -352,10 +392,10 @@ def msg_handle_multimix(msg):
     for payload in payloads:
         try:
             ct = payload.get_content_type()
-            if ct == 'application/pgp-encrypted':
+            if ct == "application/pgp-encrypted":
                 pgppl += 1
                 continue
-            elif ct == 'application/octet-stream':
+            elif ct == "application/octet-stream":
                 fname = payload.get_filename(None)
                 if pgppl == 1 and fname in fnames:
                     pgppl += 1
@@ -374,40 +414,43 @@ def msg_handle_multimix(msg):
     for pl in otherpl:
         payloads.remove(pl)
     # Fixup the message type so decrypt knows what to do with it
-    msg.set_type('multipart/encrypted')
-    msg.set_param('protocol', 'application/pgp-encrypted')
+    msg.set_type("multipart/encrypted")
+    msg.set_param("protocol", "application/pgp-encrypted")
+
 
 def decode_base64(msg):
     #
     # Decode base64 encoded text/plain sections
     #
-    if msg.get('Content-Transfer-Encoding', '') == 'base64':
+    if msg.get("Content-Transfer-Encoding", "") == "base64":
         dec = base64.decodebytes(msg.get_payload().encode())
         msg.set_payload(dec)
-        del msg['Content-Transfer-Encoding']
+        del msg["Content-Transfer-Encoding"]
+
 
 def decode_alternative(msg):
-    '''
+    """
     Deal with weird MUAs which put the PGP encrypted text/plain
     part into a multipart/alternative mail.
-    '''
+    """
     ct = msg.get_content_type()
-    if ct == 'multipart/alternative':
+    if ct == "multipart/alternative":
         payloads = msg.get_payload()
         payldec = []
         for pl in payloads:
             ct = pl.get_content_type()
-            if ct == 'text/plain':
+            if ct == "text/plain":
                 pl = decode_base64(pl)
             payldec.append(pl)
         msg.set_payload(payldec)
-    elif ct == 'text/plain':
+    elif ct == "text/plain":
         decode_base64(msg)
 
+
 def msg_sanitize_incoming(msg):
-    '''
+    """
     Get rid of HMTL, outlook, alternatives etc.
-    '''
+    """
     # Strip html multipart first
     msg_strip_html(msg)
 
@@ -420,34 +463,36 @@ def msg_sanitize_incoming(msg):
     # Handle mutlipart/alternative and base64 encodings
     decode_alternative(msg)
 
-re_noreply = re.compile('^no.?reply@')
+
+re_noreply = re.compile("^no.?reply@")
+
 
 def msg_is_autoreply(msg):
-    '''
+    """
     Check whether a message is an autoreply
-    '''
+    """
     # RFC 3834
-    ar = msg.get('Auto-Submitted')
-    if ar and ar != 'no':
+    ar = msg.get("Auto-Submitted")
+    if ar and ar != "no":
         return True
 
     # Microsoft ...
-    ar = msg.get('X-Auto-Response-Suppress')
-    if ar in ('DR', 'AutoReply', 'All'):
+    ar = msg.get("X-Auto-Response-Suppress")
+    if ar in ("DR", "AutoReply", "All"):
         return True
 
     # precedence auto-reply
-    if msg.get('Precedence', '') == 'auto-reply':
+    if msg.get("Precedence", "") == "auto-reply":
         return True
 
     # Reply-To is empty
-    rt = msg.get('Reply-To')
+    rt = msg.get("Reply-To")
     if rt:
         rt = rt.strip()
         if len(rt) == 0:
             return True
 
-        if rt == '<>':
+        if rt == "<>":
             return True
 
         # Reply-To matches no_reply, no-reply, noreply
@@ -455,8 +500,8 @@ def msg_is_autoreply(msg):
             return True
 
     # Catch empty return path
-    rp = msg.get('Return-Path')
-    if not rp or rp == '<>':
+    rp = msg.get("Return-Path")
+    if not rp or rp == "<>":
         return True
 
     return False

@@ -22,6 +22,7 @@ series
 __pycache__/
 *.egg-info/
 .venv/
+.venv-*/
 uv.lock
 
 # Test/lint artifacts

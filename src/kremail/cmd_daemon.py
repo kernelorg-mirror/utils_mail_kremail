@@ -13,18 +13,26 @@ from kremail.version import __version__
 
 
 def exit_daemon(log, res):
-    log.log('Stopped\n')
+    log.log("Stopped\n")
     sys.exit(res)
 
+
 def main():
-    parser = ArgumentParser(description='kremail daemon')
-    parser.add_argument('config', help='Config file')
-    parser.add_argument('--syslog', '-s', dest='syslog', action='store_true',
-                        help='Use syslog for logging. Default is stderr')
-    parser.add_argument('--verbose', '-v', dest='verbose', action='store_true',
-                        help='Verbose logging')
-    parser.add_argument('--version', '-V', action='version',
-                        version=f'%(prog)s {__version__}')
+    parser = ArgumentParser(description="kremail daemon")
+    parser.add_argument("config", help="Config file")
+    parser.add_argument(
+        "--syslog",
+        "-s",
+        dest="syslog",
+        action="store_true",
+        help="Use syslog for logging. Default is stderr",
+    )
+    parser.add_argument(
+        "--verbose", "-v", dest="verbose", action="store_true", help="Verbose logging"
+    )
+    parser.add_argument(
+        "--version", "-V", action="version", version=f"%(prog)s {__version__}"
+    )
     args = parser.parse_args()
 
     log = logger(use_syslog=args.syslog, verbose=args.verbose)
@@ -39,22 +47,23 @@ def main():
     try:
         rd = kremaild(args.config, log)
     except Exception as ex:
-        '''
+        """
         Exceptions which reach here are fatal
-        '''
-        log.log_exception('', ex, verbose=True)
+        """
+        log.log_exception("", ex, verbose=True)
         exit_daemon(log, 11)
 
     try:
         res = rd.run()
     except Exception as ex:
-        '''
+        """
         Exceptions which reach here are fatal
-        '''
-        log.log_exception('', ex, verbose=True)
+        """
+        log.log_exception("", ex, verbose=True)
         res = 12
 
     exit_daemon(log, res)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

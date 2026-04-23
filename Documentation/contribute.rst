@@ -18,8 +18,12 @@ Running the tests
 
 kremail uses pytest for testing. To run the test suite::
 
-    pip install .[test]
-    pytest tests/
+    uv sync --all-groups
+    uv run pytest tests/
+
+Or run the full CI check locally::
+
+    ./ci.sh
 
 The test suite covers the mail processing utilities, S/MIME operations
 (using the ``cryptography`` library), OpenPGP operations (using the

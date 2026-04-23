@@ -29,12 +29,14 @@ from kremail.tracking import account_tracking
 mustquote = re.compile(r'[][\\()<>@,:;".]')
 escapedquote = re.compile(r'[\\"]')
 
+
 class maillist:
-    '''
+    """
     A class representing a mailing list
 
     The list is configured by a preconfigured config item.
-    '''
+    """
+
     def __init__(self, listcfg, logger, use_smtp):
         self.logger = logger
         self.config = listcfg
@@ -47,7 +49,7 @@ class maillist:
                 self.smime = smime_crypt(self.config.smime, self.config.listaccount)
             except Exception as ex:
                 if self.enabled:
-                    txt = 'Failed to enable smime. Disabling list %s' %(listcfg.name)
+                    txt = "Failed to enable smime. Disabling list %s" % (listcfg.name)
                     self.logger.log_exception(txt, ex)
                 self.enabled = False
                 return
@@ -57,7 +59,7 @@ class maillist:
             self.openpgp = openpgp_crypt(self.config.openpgp, self.config.listaccount)
         except Exception as ex:
             if self.enabled:
-                txt = 'Failed to enable openpgp. Disabling list %s' %(listcfg.name)
+                txt = "Failed to enable openpgp. Disabling list %s" % (listcfg.name)
                 self.logger.log_exception(txt, ex)
             self.enabled = False
             return
@@ -85,22 +87,28 @@ class maillist:
         self.handle_log()
 
     def send_plain_mail(self, msg, account):
-        '''
+        """
         Only ever use for admin mails which contain no content!
-        '''
-        send_mail(msg, account, self.config.listaddrs.owner,
-                  self.config.listaddrs.bounce, {}, self.use_smtp,
-                  self.logger)
+        """
+        send_mail(
+            msg,
+            account,
+            self.config.listaddrs.owner,
+            self.config.listaddrs.bounce,
+            {},
+            self.use_smtp,
+            self.logger,
+        )
 
     def encrypt(self, msg_plain, account):
-        '''
+        """
         Encrypt plain text message for the account or return the plain text
         message when the account has the 'use_transport' option set. The
         latter is used for delivery to admin accounts on the machine or the
         protected network and for transport based security to mail providers
         like gmail which manage the recipients S/MIME key and do server
         side decryption anyway (shudder).
-        '''
+        """
         msg = msg_from_string(msg_plain.as_string())
         if self.smime and account.use_smime:
             self.smime.encrypt(msg, account)
@@ -111,48 +119,55 @@ class maillist:
     def send_encrypted_mail(self, msg_plain, account, mfrom, origfrom=None):
         try:
             msg_out = self.encrypt(msg_plain, account)
-            send_mail(msg_out, account, mfrom, self.config.listaddrs.bounce,
-                      self.config.listheaders, self.use_smtp, self.logger,
-                      origfrom)
+            send_mail(
+                msg_out,
+                account,
+                mfrom,
+                self.config.listaddrs.bounce,
+                self.config.listheaders,
+                self.use_smtp,
+                self.logger,
+                origfrom,
+            )
 
         except (KremailOpenPGPException, KremailSmimeException) as ex:
-            '''
+            """
             OpenPGP and S/MIME exceptions are not fatal. If they happen
             then in most cases the key/cert is not valid. Freeze the
             subscribers account. The log handling will inform the
             administrator about the problem.
-            '''
-            txt = 'Failed to encrypt mail to %s' % (account.addr)
+            """
+            txt = "Failed to encrypt mail to %s" % (account.addr)
             self.logger.log_exception(txt, ex)
             if account in self.config.subscribers.values():
-                txt = 'Account frozen: %s\n' % (account.addr)
+                txt = "Account frozen: %s\n" % (account.addr)
                 self.logger.log_warn(txt)
                 account.enabled = False
                 self.tracking.freeze_account(account)
 
     def prepare_mail_msg(self, txt):
-        '''
+        """
         Prepare a mail message from a string. Used for sending
         template based mails to subscribers and admins.
-        '''
+        """
         msg = msg_from_string(txt)
         # Force a message id and set the date header
         msg_force_msg_id(msg, self.config.listaddrs.post)
-        msg_set_header(msg, 'Date', formatdate())
+        msg_set_header(msg, "Date", formatdate())
         return msg
 
     def send_welcome_mail(self, account):
         # Read the template and replace the optional $NAME
         # placeholder with the subscribers name
         txt = open(self.config.templates.welcome).read()
-        txt = txt.replace('$NAME', account.name)
+        txt = txt.replace("$NAME", account.name)
         msg = self.prepare_mail_msg(txt)
         self.send_encrypted_mail(msg, account, self.config.listaddrs.post)
 
     def archive_mail(self, msg, incoming=False, admin=False):
-        '''
+        """
         Archive mail depending on configuration.
-        '''
+        """
         if incoming and self.config.archives.incoming:
             f = self.config.archives.m_encr
         elif admin and self.config.archives.plain:
@@ -169,103 +184,103 @@ class maillist:
         mbox.close()
 
     def decrypt_mail(self, msg, sinfo):
-        '''
+        """
         Decrypt mail after sanitizing it from HTML and outlook magic
         and decoding base64 transport.
-        '''
+        """
         msg_sanitize_incoming(msg)
 
         msg_plain = None
         if self.smime:
-           msg_plain = self.smime.decrypt(msg, sinfo)
+            msg_plain = self.smime.decrypt(msg, sinfo)
         if not msg_plain:
             msg_plain = self.openpgp.decrypt(msg, sinfo)
         return msg_plain
 
     def disable_subscribers(self, addrs, msgid):
-        '''
+        """
         Disable subscribers in @addrs. Emit a warning when an address is
         newly disabled. Update state tracking.
         Admins are informed via log handling
-        '''
+        """
         for addr in addrs:
             addr = addr.decode()
             acc = self.config.subscribers.get(addr)
             if acc:
                 if acc.enabled:
                     acc.enabled = False
-                    txt = 'Freezing account due to permanent failure %s\n' % addr
+                    txt = "Freezing account due to permanent failure %s\n" % addr
                     self.logger.log_warn(txt)
                 self.tracking.freeze_account(acc)
             else:
-                txt = 'Trying to freeze non existing account %s.\n' % addr
-                txt += '  Message-ID: %s\n' % msgid
+                txt = "Trying to freeze non existing account %s.\n" % addr
+                txt += "  Message-ID: %s\n" % msgid
                 self.logger.log_warn(txt)
 
     def modsubject(self, msg, prefix):
-        '''
+        """
         Add a prefix to the subject. Used for administrator mails to inform
         about the nature of the information, e.g. Moderation, Bounces etc.
-        '''
-        subj = prefix + msg['Subject']
-        msg_set_header(msg, 'Subject', subj)
+        """
+        subj = prefix + msg["Subject"]
+        msg_set_header(msg, "Subject", subj)
 
     def is_subscribed(self, mfrom):
         r = self.config.subscribers.has_account(mfrom)
         return r or self.config.admins.has_account(mfrom)
 
     def moderate(self, msg, dest, mfrom):
-        '''
+        """
         If the list is moderated make sure that the sender of a mail
         is subscribed or an administrator. This checks also aliases.
-        '''
+        """
         if not self.config.moderated:
             return False
 
         if not self.is_subscribed(mfrom):
-            self.modsubject(msg, '[MODERATED] ')
-            dest.toadmins = True
+            self.modsubject(msg, "[MODERATED] ")
+            dest.toadmin = True
             dest.accounts = self.config.admins
 
     def check_bounces(self, msg, dest):
-        '''
+        """
         Catch bounces and autoreply messages.
-        '''
+        """
         temp_fail, perm_fail = all_failures(msg)
 
         # Disable all permanent failing addresses
-        self.disable_subscribers(perm_fail, msg.get('Message-Id'))
+        self.disable_subscribers(perm_fail, msg.get("Message-Id"))
 
         # If this is a bounce, send it to the admins
         if len(temp_fail) or len(perm_fail):
             if len(temp_fail):
-                self.modsubject(msg, '[TEMPFAIL] ')
+                self.modsubject(msg, "[TEMPFAIL] ")
             if len(perm_fail):
-                self.modsubject(msg, '[FROZEN] ')
-            dest.toadmins = True
+                self.modsubject(msg, "[FROZEN] ")
+            dest.toadmin = True
             dest.accounts = self.config.admins
 
         if msg_is_autoreply(msg):
-            self.modsubject(msg, '[AUTOREPLY] ')
-            dest.toadmins = True
+            self.modsubject(msg, "[AUTOREPLY] ")
+            dest.toadmin = True
             dest.accounts = self.config.admins
 
     def mangle_from(self, msg, name, mfrom):
-        '''
-            If @name is non-empty then replace the 'From:' header with:
+        """
+        If @name is non-empty then replace the 'From:' header with:
 
-              '@name via list-name' <list-name@list.domain>
+          '@name via list-name' <list-name@list.domain>
 
-            If @name is empty mangle the email address @mfrom by replacing
-            '@' with at and setting the 'From:' header to:
+        If @name is empty mangle the email address @mfrom by replacing
+        '@' with at and setting the 'From:' header to:
 
-              '@mfrom via list-name' <list-name@list.domain>
-        '''
+          '@mfrom via list-name' <list-name@list.domain>
+        """
         if not len(name):
-            name = mfrom.replace('@',' at ')
+            name = mfrom.replace("@", " at ")
 
         # Compose the display name
-        name = '%s via %s' %(name, self.config.name)
+        name = "%s via %s" % (name, self.config.name)
 
         # Check whether it must be quoted
         #
@@ -284,17 +299,17 @@ class maillist:
         #  "NAME, SURNAME" <n@doma.in>
         #
         if mustquote.search(name):
-            name = escapedquote.sub(r'\\\g<0>', name)
-            name = '"%s"' %name
+            name = escapedquote.sub(r"\\\g<0>", name)
+            name = '"%s"' % name
 
         # The result is correcly handled by msg['From'] = result
-        return '%s <%s>' %(name, self.config.listaddrs.post)
+        return "%s <%s>" % (name, self.config.listaddrs.post)
 
     def do_process_mail(self, msg, dest):
 
-        msgid = msg.get('Message-Id', '<No ID>')
-        msgto = msg.get('To')
-        origfrom = msg.get('From')
+        msgid = msg.get("Message-Id", "<No ID>")
+        msgto = msg.get("To")
+        origfrom = msg.get("From")
         name, msgfrom = parseaddr(origfrom)
         sinfo = sender_info(msg)
 
@@ -308,7 +323,7 @@ class maillist:
         try:
             msg_plain = self.decrypt_mail(msg, sinfo)
         except Exception as ex:
-            txt = 'Failed to decrypt incoming %s to %s\n' %(msgid, msgto)
+            txt = "Failed to decrypt incoming %s to %s\n" % (msgid, msgto)
             self.logger.log_exception(txt, ex)
             return False
 
@@ -329,27 +344,27 @@ class maillist:
         return True
 
     def handle_log(self):
-        '''
+        """
         If the logger captured warnings send them to the list admin(s)
-        '''
+        """
         if not len(self.logger.warnings):
             return
 
         txt = open(self.config.templates.admin).read()
-        txt += '\n\n%s' %self.logger.warnings
+        txt += "\n\n%s" % self.logger.warnings
         msg = self.prepare_mail_msg(txt)
 
-        self.logger.log_debug('Sending warnings to admins\n')
+        self.logger.log_debug("Sending warnings to admins\n")
 
         for account in self.config.admins.values():
             if not account.enabled:
                 continue
             # Use the bounce address as from ...
             self.send_plain_mail(msg, account)
-        self.logger.warnings = ''
+        self.logger.warnings = ""
 
     def process_mail(self, msg, dest):
-        txt = 'Processing %s mail: %s\n' %(self.config.name, msg.get('Message-ID'))
+        txt = "Processing %s mail: %s\n" % (self.config.name, msg.get("Message-ID"))
         self.logger.log_debug(txt)
         res = self.do_process_mail(msg, dest)
         # Send out any warning which might have happened to the admins
@@ -359,18 +374,19 @@ class maillist:
     def get_destination(self, msg):
         # Handle the case where someone put several addresses on To:
 
-        for _name, to in getaddresses(msg.get_all('To', [])):
-            dest = self.config.listaddrs.get_destination(to, self.config.admins,
-                                                         self.config.subscribers)
+        for _name, to in getaddresses(msg.get_all("To", [])):
+            dest = self.config.listaddrs.get_destination(
+                to, self.config.admins, self.config.subscribers
+            )
             if dest:
-                msg_set_header(msg, 'To', to)
+                msg_set_header(msg, "To", to)
                 return dest
         return None
 
     def check_keys(self):
-        '''
+        """
         Check and validate subscriber keys
-        '''
+        """
         for account in self.config.subscribers.values():
             if not account.enabled:
                 continue
@@ -379,25 +395,27 @@ class maillist:
             elif not account.use_transport:
                 self.openpgp.check_key(account)
 
+
 class maillist_checker:
-    '''
+    """
     Trivial wrapper around the list to check and show the subscriber
     configuration.
-    '''
+    """
+
     def __init__(self, configfile, logger):
         self.logger = logger
         try:
             cfgdict = YAML().load(open(configfile))
         except Exception as ex:
-            txt = 'Failed to load list configfile %s' %configfile
+            txt = "Failed to load list configfile %s" % configfile
             logger.log_exception(txt, ex)
             return
 
-        self.accounts = accounts_config(cfgdict.get('subscribers', {}), '')
+        self.accounts = accounts_config(cfgdict.get("subscribers", {}), "")
 
     def show_config(self):
         if self.accounts:
-            print('Subscribers:')
+            print("Subscribers:")
             self.accounts.show(2)
 
     def show_enabled(self):
@@ -411,7 +429,7 @@ class maillist_checker:
             subs[account.name] = account.addr
 
         for name in sorted(subs.keys()):
-            print('%-40s %s' %(name, subs[name]))
+            print("%-40s %s" % (name, subs[name]))
 
     def check_keys(self):
         if not self.accounts:
@@ -432,4 +450,4 @@ class maillist_checker:
                 elif not account.use_transport:
                     openpgp.check_key(account)
             except Exception as ex:
-                self.logger.log(str(ex) + '\n')
+                self.logger.log(str(ex) + "\n")

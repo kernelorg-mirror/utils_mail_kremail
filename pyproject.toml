@@ -25,13 +25,13 @@ dependencies = [
     "ruamel.yaml >= 0.16.5",
 ]
 
-[project.optional-dependencies]
-test = [
-    "pytest",
-]
-lint = [
-    "ruff",
+[dependency-groups]
+dev = [
     "mypy",
+    "pyright",
+    "pytest",
+    "ruff",
+    "ty",
 ]
 
 [tool.setuptools.packages.find]
@@ -81,6 +81,36 @@ warn_unused_configs = true
 # Relax untyped checks while we incrementally add type annotations
 disallow_untyped_defs = false
 disallow_untyped_calls = false
+# Sphinx conf.py is config, not production code
+exclude = ["Documentation/"]
+
+[tool.pyright]
+include = ["src", "tools"]
+pythonVersion = "3.10"
+# Mirror the mypy relaxations: our config classes set attributes
+# dynamically (set_defaults), untyped externals (pyinotify, cryptography
+# PKCS7 API) don't carry enough type info for flow-sensitive analysis,
+# and the legacy maillist code treats optional self.openpgp/self.smime
+# as unconditionally set after construction-time checks. Silence the
+# corresponding pyright categories rather than sprinkle # type: ignore.
+reportAttributeAccessIssue = "none"
+reportFunctionMemberAccess = "none"
+reportOptionalMemberAccess = "none"
+reportPossiblyUnboundVariable = "none"
+reportGeneralTypeIssues = "none"
+reportArgumentType = "none"
+reportOperatorIssue = "none"
+
+[tool.ty.src]
+include = ["src", "tools"]
+
+[tool.ty.rules]
+# Same rationale as the pyright block above.
+unresolved-attribute = "ignore"
+possibly-missing-attribute = "ignore"
+possibly-unresolved-reference = "ignore"
+invalid-argument-type = "ignore"
+unsupported-operator = "ignore"
 
 [[tool.mypy.overrides]]
 module = [
