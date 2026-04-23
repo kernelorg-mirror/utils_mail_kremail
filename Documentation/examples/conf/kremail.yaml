@@ -18,11 +18,9 @@ smime:
  # Verify CA certs. Only disable for troubleshooting
  verify:        True
 
-# GPG
-gpg:
- # Trust your keys always. That avoids manual fiddling with trust-db
- always_trust:  True
- # List mail should always be signed with the lists key
+# OpenPGP
+openpgp:
+ # List mail should always be signed with the list's key
  sign:          True
 
 # The mailing lists
@@ -63,8 +61,8 @@ lists:
    #   use_smime: True/False (Use S/MIME for encryption. If omitted defaults to False)
    #   use_transport: True/False (SMTP transport layer encryption only. If omitted defaults to False.
    #                              Conflicts with use_smime == True)
-   #   fingerprint: GPG fingerprint (Not required when use_smime == True or use_transport == True)
-   #   gpg_plain: Plain text inline GPG encryption (If omitted defaults to False)
+   #   fingerprint: OpenPGP fingerprint (Not required when use_smime == True or use_transport == True)
+   #   openpgp_plain: Inline (non-MIME) OpenPGP encryption (If omitted defaults to False)
    admin1@admin.domain:
     name:          Admin one
     use_smime:     True
@@ -73,7 +71,7 @@ lists:
    admin2@admin2.domain:
     name:          Admin2
     fingerprint:  40_CHARACTER_PGP_FINGERPRINT
-    gpg_plain:     True
+    openpgp_plain:     True
     enabled:       True
 
  # The list name
@@ -110,8 +108,8 @@ lists:
    #   use_smime: True/False (Use S/MIME for encryption. If omitted defaults to False)
    #   use_transport: True/False (SMTP transport layer encryption only. If omitted defaults to False.
    #                              Conflicts with use_smime == True)
-   #   fingerprint: GPG fingerprint (Not required when use_smime == True or use_transport == True)
-   #   gpg_plain: Plain text inline GPG encryption (If omitted defaults to False)
+   #   fingerprint: OpenPGP fingerprint (Not required when use_smime == True or use_transport == True)
+   #   openpgp_plain: Inline (non-MIME) OpenPGP encryption (If omitted defaults to False)
    admin2@admin2.domain:
     name:          Admin2
     fingerprint:  40_CHARACTER_PGP_FINGERPRINT

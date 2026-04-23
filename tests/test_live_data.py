@@ -59,7 +59,7 @@ def openpgp_backend(list_key):
         addr = 'remail-test@kernel.org'
         name = 'Remail Test'
         fingerprint = list_key.fingerprint
-        gpg_plain = False
+        openpgp_plain = False
         strict_uid = True
         aliases = []
 

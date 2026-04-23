@@ -39,12 +39,33 @@ def show_attrs(obj, attrdict, indent):
     for attr in attrdict:
         print('%*s%-40s: %s' %(indent, '', attr, getattr(obj, attr)))
 
+# Legacy remail config keys that are rejected outright. We point the
+# user at the migration tool rather than silently accepting them.
+_LEGACY_REMAIL_KEYS = {
+    'gpg'          : 'renamed to "openpgp"',
+    'gpg_plain'    : 'renamed to "openpgp_plain"',
+    'pgp_backend'  : 'obsolete; kremail only ships the Sequoia OpenPGP backend',
+    'gpgbinary'    : 'obsolete; kremail does not invoke the gpg binary',
+    'always_trust' : 'obsolete; kremail does not use a GnuPG trust DB',
+}
+
+def check_legacy_remail_keys(cfgdict, location):
+    '''Reject legacy remail config keys with a pointer to the migration tool.'''
+    if not cfgdict:
+        return
+    for key, reason in _LEGACY_REMAIL_KEYS.items():
+        if key in cfgdict:
+            txt = ('Legacy remail config key "%s" in %s: %s.\n'
+                   'Run tools/remail-config-migrate.py to migrate the config.'
+                   % (key, location, reason))
+            raise KremailConfigException(txt)
+
 account_defaults = {
     'enabled'       : False,
     'fingerprint'   : None,
     'use_smime'     : False,
     'use_transport' : False,
-    'gpg_plain'     : False,
+    'openpgp_plain' : False,
     'strict_uid'    : True,
 }
 
@@ -55,6 +76,8 @@ class account_config:
         if not email_addr_valid(addr):
             txt = 'Invalid email address: %s' % addr
             raise KremailListConfigException(txt)
+
+        check_legacy_remail_keys(cfgdict, '%s (%s)' % (base, addr))
 
         self.addr = addr
         self.name = get_mandatory('name', cfgdict, base)
@@ -222,6 +245,7 @@ openpgp_defaults = {
 
 class openpgp_config:
     def __init__(self, listdir, cfgdict):
+        check_legacy_remail_keys(cfgdict, 'openpgp block')
         set_defaults(self, openpgp_defaults, cfgdict)
         self.armor = True
         self.keydir = os.path.join(listdir, '.pgpkeys')
@@ -275,6 +299,7 @@ class list_config:
         base = 'base.lists.%s' %name
         self.base = base
         self.name = name
+        check_legacy_remail_keys(cfgdict, base)
         set_defaults(self, list_defaults, cfgdict)
 
         self.listdir = os.path.join('lists', name)
@@ -292,7 +317,7 @@ class list_config:
         self.listheaders = build_listheaders(self.listaccount.addr, listid)
 
         self.smime = smime_config(self.listdir, maincfgdict.get('smime'))
-        self.openpgp = openpgp_config(self.listdir, maincfgdict.get('gpg'))
+        self.openpgp = openpgp_config(self.listdir, maincfgdict.get('openpgp'))
 
         self.admins = accounts_config(get_mandatory('admins', cfgdict, base),
                                       base)
@@ -331,13 +356,14 @@ main_defaults = {
 
 class main_config:
     def __init__(self, cfgdict):
+        check_legacy_remail_keys(cfgdict, 'main config')
         set_defaults(self, main_defaults, cfgdict)
         self.maildir = 'maildir'
         self.mailfrozen = 'maildir.frozen'
         self.lockfile = 'lock'
 
         self.smime = smime_config('.', cfgdict.get('smime'))
-        self.openpgp = openpgp_config('.', cfgdict.get('gpg'))
+        self.openpgp = openpgp_config('.', cfgdict.get('openpgp'))
 
         # Configure the lists
         self.lists = []

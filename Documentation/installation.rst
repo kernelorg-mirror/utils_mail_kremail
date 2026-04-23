@@ -12,11 +12,20 @@ kremail can be installed directly from the source tree using pip::
 
     pip install .
 
-To include the optional pysequoia PGP backend::
-
-    pip install .[sequoia]
-
 By default the daemon is disabled as it requires configuration.
+
+Migrating from remail
+^^^^^^^^^^^^^^^^^^^^^
+
+If you are moving from an existing remail deployment, use the migration
+tool shipped with the source tree::
+
+    tools/remail-config-migrate.py /path/to/remail-config /path/to/kremail-config
+
+This copies the remail config tree to a new location and rewrites YAML
+files to the kremail schema. Key material is not migrated; the tool
+prints instructions for exporting keys from the legacy GnuPG keyring
+into the ``.pgpkeys/`` layout that kremail expects.
 
 
 Protecting the system

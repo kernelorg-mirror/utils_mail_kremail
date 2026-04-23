@@ -131,7 +131,7 @@ The structure of the base configuration file is::
      use_smtp:    False
      smime:
        ...
-     gpg:
+     openpgp:
        ...
      lists:
        list1:
@@ -212,7 +212,7 @@ OpenPGP options:
 
   .. code-block:: yaml
 
-     gpg:
+     openpgp:
       sign:                True
 
   sign:
@@ -369,7 +369,7 @@ The list administrators section:
        enabled:          True
        use_smime:        False
        use_transport:    False
-       gpg_plain:        False
+       openpgp_plain:        False
       admin2@other.domain:
 
   name:
@@ -405,7 +405,7 @@ The list administrators section:
      Optional, defaults to False. Note, this is mutually exclusive with
      the 'use_smime' option.
 
-   gpg_plain:
+   openpgp_plain:
 
      If False send mail in the application/pgp-encrypted format. If True
      use the plain/text embedded PGP variant if possible. The latter does

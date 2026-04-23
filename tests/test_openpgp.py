@@ -53,11 +53,11 @@ class FakeOpenPGPConfig:
 
 class FakeAccount:
     def __init__(self, addr, name='Test User', fingerprint=None,
-                 gpg_plain=False, strict_uid=True, aliases=None):
+                 openpgp_plain=False, strict_uid=True, aliases=None):
         self.addr = addr
         self.name = name
         self.fingerprint = fingerprint
-        self.gpg_plain = gpg_plain
+        self.openpgp_plain = openpgp_plain
         self.strict_uid = strict_uid
         self.aliases = aliases or []
 
@@ -279,7 +279,7 @@ class TestEncryptDecrypt:
         sub_account = FakeAccount(
             sequoia_env['sub_account'].addr,
             fingerprint=sequoia_env['sub_cert'].fingerprint,
-            gpg_plain=True)
+            openpgp_plain=True)
 
         encryptor = _make_openpgp_crypt(cfg_nosign, sequoia_env['list_account'],
                                     sequoia_env['certs'])

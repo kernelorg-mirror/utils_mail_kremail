@@ -70,7 +70,7 @@ class FakeListAccount:
         self.enabled = True
         self.use_smime = False
         self.use_transport = False
-        self.gpg_plain = False
+        self.openpgp_plain = False
         self.strict_uid = True
         self.aliases = []
 
@@ -112,7 +112,7 @@ def _make_accounts(account_list):
             'fingerprint': acc.fingerprint,
             'use_smime': acc.use_smime,
             'use_transport': acc.use_transport,
-            'gpg_plain': acc.gpg_plain,
+            'openpgp_plain': acc.openpgp_plain,
             'strict_uid': acc.strict_uid,
             'aliases': acc.aliases,
         }

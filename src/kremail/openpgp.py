@@ -173,9 +173,9 @@ class openpgp_crypt:
 
         payload = msg.get_payload()
 
-        # Use plain GPG if requested by account and possible
+        # Use inline OpenPGP if requested by account and possible
         isplain = msg.get_content_type() == 'text/plain'
-        if account.gpg_plain and isinstance(payload, str) and isplain:
+        if account.openpgp_plain and isinstance(payload, str) and isplain:
             encpl = self.do_encrypt(payload, recipient_cert)
             msg_set_payload(msg, msg_from_string(encpl))
             return msg
