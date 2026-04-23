@@ -121,7 +121,7 @@ def send_mail(msg, account, mfrom, sender, listheaders, use_smtp, logger,
     msgout['Envelope-To'] = get_raw_email_addr(account.addr)
 
     # Set unixfrom with the current date/time
-    msgout.set_unixfrom('From remail ' + time.ctime(time.time()))
+    msgout.set_unixfrom('From kremail ' + time.ctime(time.time()))
 
     if len(msgout.defects):
         logger.log_warn('Outgoing email has defects: %s\n' %msgout.defects)

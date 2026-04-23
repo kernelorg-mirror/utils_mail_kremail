@@ -6,23 +6,23 @@
 
 import os
 
-from remail.mail import email_addr_valid
+from kremail.mail import email_addr_valid
 
 
-class RemailException(Exception):
+class KremailException(Exception):
     pass
 
-class RemailConfigException(RemailException):
+class KremailConfigException(KremailException):
     pass
 
-class RemailListConfigException(RemailException):
+class KremailListConfigException(KremailException):
     pass
 
 def get_mandatory(key, cfgdict, base):
     res = cfgdict.get(key)
     if not res:
         txt = 'Missing config entry: %s.%s' % (base, key)
-        raise RemailListConfigException(txt)
+        raise KremailListConfigException(txt)
     return res
 
 def get_optional(key, defdict, cfgdict):
@@ -54,7 +54,7 @@ class account_config:
         # Do at least minimal checks for a valid email address
         if not email_addr_valid(addr):
             txt = 'Invalid email address: %s' % addr
-            raise RemailListConfigException(txt)
+            raise KremailListConfigException(txt)
 
         self.addr = addr
         self.name = get_mandatory('name', cfgdict, base)
@@ -63,7 +63,7 @@ class account_config:
         # Valdiate transport options to be coherent
         if self.use_smime and self.use_transport:
             txt = 'use_smime and use_transport cannot both be set for %s' % addr
-            raise RemailListConfigException(txt)
+            raise KremailListConfigException(txt)
 
         # Get the optional aliases to allow sending from
         # different accounts when the list is moderated
@@ -124,7 +124,7 @@ def list_account_config(cfgdict, base):
     laccs = accounts_config(cfgdict, base)
     if len(laccs) != 1:
         txt = '% entry for %s' % base
-        raise RemailListConfigException(txt)
+        raise KremailListConfigException(txt)
     return laccs.pop()
 
 def build_listheaders(mailaddr, listid):

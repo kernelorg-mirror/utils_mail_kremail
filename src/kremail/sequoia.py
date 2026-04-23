@@ -8,8 +8,8 @@ import os
 
 from pysequoia import ArmorKind, Cert, armor, decrypt, encrypt
 
-from remail.gpg import RemailGPGException, RemailGPGKeyException
-from remail.mail import (
+from kremail.gpg import KremailGPGException, KremailGPGKeyException
+from kremail.mail import (
     get_raw_email_addr,
     msg_from_string,
     msg_get_payload_as_string,
@@ -94,7 +94,7 @@ class gpg_crypt:
         txt = 'Account address/alias %s' % addr
         txt += ' not in GPG key %s\nuids:  %s' % (cert.fingerprint, uids)
         if strict:
-            raise RemailGPGKeyException(txt)
+            raise KremailGPGKeyException(txt)
         txt += '\n  strict_uid is off, continuing anyway'
         print(txt)
 
@@ -109,7 +109,7 @@ class gpg_crypt:
 
         txt = 'Account %s' % addr
         txt += ' GPG key %s expired' % cert.fingerprint
-        raise RemailGPGKeyException(txt)
+        raise KremailGPGKeyException(txt)
 
     def _check_key(self, certs, account, private=False):
         cert = certs.get(account.fingerprint)
@@ -118,11 +118,11 @@ class gpg_crypt:
                 txt = 'No private key found for %s' % account.addr
             else:
                 txt = 'No public key found for %s' % account.addr
-            raise RemailGPGKeyException(txt)
+            raise KremailGPGKeyException(txt)
 
         if private and not cert.has_secret_keys:
             txt = 'No private key found for %s' % account.addr
-            raise RemailGPGKeyException(txt)
+            raise KremailGPGKeyException(txt)
 
         # Validate that it's the right one
         self._check_key_addr(cert, account.addr, account.strict_uid)
@@ -134,7 +134,7 @@ class gpg_crypt:
         cert = self.certs.get(account.fingerprint)
         if not cert:
             txt = 'No public key found for %s' % account.addr
-            raise RemailGPGKeyException(txt)
+            raise KremailGPGKeyException(txt)
         self._check_key_addr(cert, account.addr, account.strict_uid)
         for alias in account.aliases:
             self._check_key_addr(cert, alias, account.strict_uid)
@@ -162,7 +162,7 @@ class gpg_crypt:
         '''Encrypt a message for a subscriber.'''
         recipient_cert = self.certs.get(account.fingerprint)
         if not recipient_cert:
-            raise RemailGPGException('No key found for %s' % account.addr)
+            raise KremailGPGException('No key found for %s' % account.addr)
 
         payload = msg.get_payload()
 
@@ -196,7 +196,7 @@ class gpg_crypt:
         '''Decrypt data using the account's secret key'''
         account_cert = self.certs.get(self.account.fingerprint)
         if not account_cert or not account_cert.secrets:
-            raise RemailGPGException('No private key available for decryption')
+            raise KremailGPGException('No private key available for decryption')
 
         if isinstance(data, str):
             data = data.encode()
@@ -232,7 +232,7 @@ class gpg_crypt:
             else:
                 rp = msg.get('Return-path')
                 if rp and rp != '<>':
-                    raise RemailGPGException('Decryption failed: %s' % ex) from ex
+                    raise KremailGPGException('Decryption failed: %s' % ex) from ex
         return msg
 
     def gpg_decrypt_enveloped(self, msg, sinfo):
@@ -242,21 +242,21 @@ class gpg_crypt:
         contents = msg.get_payload()
         proto = msg.get_param('protocol')
         if proto != 'application/pgp-encrypted':
-            raise RemailGPGException('PGP wrong protocol %s' % proto)
+            raise KremailGPGException('PGP wrong protocol %s' % proto)
         if len(contents) != 2:
-            raise RemailGPGException('PGP content length %d' % len(contents))
+            raise KremailGPGException('PGP content length %d' % len(contents))
         ct = contents[0].get_content_type()
         if ct != 'application/pgp-encrypted':
-            raise RemailGPGException('PGP wrong app type %s' % ct)
+            raise KremailGPGException('PGP wrong app type %s' % ct)
         ct = contents[1].get_content_type()
         if ct != 'application/octet-stream':
-            raise RemailGPGException('PGP wrong app type %s' % ct)
+            raise KremailGPGException('PGP wrong app type %s' % ct)
 
         data = contents[1].get_payload(decode=True)
         decrypted = self._do_decrypt(data)
         plaintext = decrypted.bytes
         if not plaintext:
-            raise RemailGPGException('Decryption returned no data')
+            raise KremailGPGException('Decryption returned no data')
 
         self.set_sender_info(sinfo, decrypted)
         if decrypted.valid_sigs:

@@ -11,7 +11,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
-from remail.mail import (
+from kremail.mail import (
     get_raw_email_addr,
     msg_from_bytes,
     msg_from_string,
@@ -21,7 +21,7 @@ from remail.mail import (
 )
 
 
-class RemailSmimeException(Exception):
+class KremailSmimeException(Exception):
     pass
 
 class smime_sender_info:
@@ -82,7 +82,7 @@ class smime_crypt:
             self._load_account_key()
         except Exception as ex:
             txt = 'key or crt of %s not loadable. %s' % (self.account.addr, ex)
-            raise RemailSmimeException(txt) from ex
+            raise KremailSmimeException(txt) from ex
 
     def check_cert(self, account):
         addr = account.addr
@@ -95,24 +95,24 @@ class smime_crypt:
         except Exception as ex:
             txt = 'Account %s. ' % account.addr
             txt += 'S/MIME cert %s not loadable' % crt_path
-            raise RemailSmimeException(txt) from ex
+            raise KremailSmimeException(txt) from ex
 
         email_addr = _get_email_from_cert(cert)
         if not email_addr or email_addr != account.addr:
             txt = 'Account %s. ' % account.addr
             txt += 'S/MIME cert %s is not matching: %s' % (crt_path, subj)
-            raise RemailSmimeException(txt)
+            raise KremailSmimeException(txt)
 
         now = time.time()
         if now < nbef.timestamp():
             txt = 'Account %s. ' % account.addr
             txt += 'S/MIME cert %s not yet valid: %s' % (crt_path, nbef)
-            raise RemailSmimeException(txt)
+            raise KremailSmimeException(txt)
 
         if now >= naft.timestamp():
             txt = 'Account %s. ' % account.addr
             txt += 'S/MIME cert %s expired: %s' % (crt_path, naft)
-            raise RemailSmimeException(txt)
+            raise KremailSmimeException(txt)
 
     def _load_account_key(self):
         addr = self.account.addr
@@ -249,7 +249,7 @@ class smime_crypt:
         except Exception as ex:
             txt = 'Error when decrypting message '
             txt += '%s to %s: %s' % (msgid, envto, ex)
-            raise RemailSmimeException(txt) from ex
+            raise KremailSmimeException(txt) from ex
 
     def smime_encrypt(self, msg, to):
         '''
@@ -301,4 +301,4 @@ class smime_crypt:
         except Exception as ex:
             txt = 'Error when encrypting message '
             txt += '%s to %s: %s' % (msgid, account.addr, ex)
-            raise RemailSmimeException(txt) from ex
+            raise KremailSmimeException(txt) from ex

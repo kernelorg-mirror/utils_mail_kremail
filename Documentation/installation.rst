@@ -1,6 +1,6 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_installation:
+.. _kremail_installation:
 
 Installation
 ============
@@ -8,7 +8,7 @@ Installation
 General
 -------
 
-remail can be installed directly from the source tree using pip::
+kremail can be installed directly from the source tree using pip::
 
     pip install .
 
@@ -33,7 +33,7 @@ to provide guidance on this.
 Dependencies
 ------------
 
-remail requires Python 3.10 or later and depends on the following Python
+kremail requires Python 3.10 or later and depends on the following Python
 packages:
 
   - ``cryptography`` -- S/MIME encryption and decryption
@@ -60,4 +60,4 @@ The system additionally needs:
     outgoing mail to an SMTP relay.
 
   - A mail retrieval agent or other mechanism (e.g. getmail, fetchmail)
-    which fetches incoming mail and delivers it to remail's maildir.
+    which fetches incoming mail and delivers it to kremail's maildir.

@@ -1,9 +1,9 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-remail documentation
+kremail documentation
 ====================
 
-remail is an encrypted mailing list processor. It receives encrypted
+kremail is an encrypted mailing list processor. It receives encrypted
 email (GPG or S/MIME), decrypts it with the list's private key, and
 re-encrypts it individually for each subscriber before delivery.
 
@@ -22,7 +22,7 @@ re-encrypts it individually for each subscriber before delivery.
    :maxdepth: 1
    :caption: Man pages
 
-   man1/remail_daemon
-   man1/remail_pipe
-   man1/remail_chkcfg
-   man5/remail.config
+   man1/kremail-daemon
+   man1/kremail-pipe
+   man1/kremail-chkcfg
+   man5/kremail.config

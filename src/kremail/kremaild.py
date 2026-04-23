@@ -14,8 +14,8 @@ from email.policy import EmailPolicy
 import pyinotify
 from ruamel.yaml import YAML
 
-from remail.config import RemailConfigException, main_config
-from remail.maillist import maillist
+from kremail.config import KremailConfigException, main_config
+from kremail.maillist import maillist
 
 
 class EventHandler(pyinotify.ProcessEvent):
@@ -36,9 +36,9 @@ class EventHandler(pyinotify.ProcessEvent):
         pass
 
 
-class remaild:
+class kremaild:
     """
-    The remail daemon.
+    The kremail daemon.
     """
     def __init__(self, cfgfile, logger):
         self.logger = logger
@@ -99,7 +99,7 @@ class remaild:
         '''
         signal.pthread_sigmask(signal.SIG_UNBLOCK, self.sigset)
 
-    # The remail internal queueing
+    # The kremail internal queueing
     def queue_newmail(self, path):
         '''
         new mail queue. Contains mails which have not been processed.
@@ -256,7 +256,7 @@ class remaild:
         try:
             subscr = cfgdict.get('subscribers', {})
             ml.config_subscribers(subscr)
-        except RemailConfigException as ex:
+        except KremailConfigException as ex:
             txt = 'list %s disabled. Waiting for reconfiguration' % ml.name
             self.logger.log_exception(txt, ex)
             self.log_warn(txt)
@@ -276,7 +276,7 @@ class remaild:
             cfgdict = {}
 
 
-        # If remail is disabled, nothing else to do than wait
+        # If kremail is disabled, nothing else to do than wait
         self.enabled = cfgdict.get('enabled', False)
         if not self.enabled:
             return
@@ -284,12 +284,12 @@ class remaild:
         # Read the configuration
         try:
             self.config = main_config(cfgdict)
-        except RemailConfigException as ex:
-            txt = 'remail disabled. Waiting for reconfiguration'
+        except KremailConfigException as ex:
+            txt = 'kremail disabled. Waiting for reconfiguration'
             self.logger.log_exception(txt, ex)
             self.enabled = False
 
-        # If remail is disabled, nothing else to do than wait
+        # If kremail is disabled, nothing else to do than wait
         if not self.enabled:
             return
 
@@ -305,7 +305,7 @@ class remaild:
 
     def show_config(self):
         '''
-        Show the configuration of this remail instance including
+        Show the configuration of this kremail instance including
         the mailing list configurations on stdout.
         '''
         self.read_config()

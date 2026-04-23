@@ -4,9 +4,9 @@
 #
 # Mailing list related code
 
-from remail.gpg import RemailGPGException
-from remail.gpg import gpg_crypt as gnupg_crypt
-from remail.mail import (
+from kremail.gpg import KremailGPGException
+from kremail.gpg import gpg_crypt as gnupg_crypt
+from kremail.mail import (
     msg_force_msg_id,
     msg_from_string,
     msg_is_autoreply,
@@ -15,14 +15,14 @@ from remail.mail import (
     send_mail,
     sender_info,
 )
-from remail.smime import RemailSmimeException, smime_crypt
+from kremail.smime import KremailSmimeException, smime_crypt
 
 try:
-    from remail.sequoia import gpg_crypt as sequoia_crypt
+    from kremail.sequoia import gpg_crypt as sequoia_crypt
 except ImportError:
     sequoia_crypt = None  # type: ignore[misc]
-from remail.config import accounts_config, gpg_config, smime_config
-from remail.tracking import account_tracking
+from kremail.config import accounts_config, gpg_config, smime_config
+from kremail.tracking import account_tracking
 
 
 def get_pgp_backend(gpgcfg, account, checkkey=True):
@@ -130,7 +130,7 @@ class maillist:
                       self.config.listheaders, self.use_smtp, self.logger,
                       origfrom)
 
-        except (RemailGPGException, RemailSmimeException) as ex:
+        except (KremailGPGException, KremailSmimeException) as ex:
             '''
             GPG and S/MIME exceptions are not fatal. If they happen
             then in most cases the key/cert is not valid. Freeze the

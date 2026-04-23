@@ -1,11 +1,11 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_introduction:
+.. _kremail_introduction:
 
 Introduction
 ============
 
-remail is a mailing list tool which provides end-to-end encryption for
+kremail is a mailing list tool which provides end-to-end encryption for
 small groups of subscribers.
 
 Why yet another mailing list tool?
@@ -34,11 +34,11 @@ it possible to implement it in a rather short time.
 What it does
 ------------
 
-remail reads mail from a maildir, decrypts it with the mailing list private
+kremail reads mail from a maildir, decrypts it with the mailing list private
 key and re-encrypts it for every enabled subscriber. The resulting mails are
 delivered to the localhost's SMTP server.
 
-remail supports S/MIME and PGP on both ends.
+kremail supports S/MIME and PGP on both ends.
 
 No MUA functionality and no complicated SMTP delivery mechanisms are
 required. They all exist in well maintained tools already.
@@ -75,7 +75,7 @@ encrypting for every recipient.
 How it works
 ------------
 
-.. image:: remail.svg
+.. image:: kremail.svg
 
 The mailing list has the usual post, bounce and owner email addresses on a
 public mail server. These addresses are aliased to a user account. The
@@ -86,7 +86,7 @@ firewalls and access barriers like any other sensitive application.
 
 The mail is retrieved from the public facing machine by any of the existing
 mechanisms, e.g. getmail, fetchmail or any MTA which can deliver mail to a
-maildir. remail does not implement any transport on the incoming side as
+maildir. kremail does not implement any transport on the incoming side as
 there are good tools available which can handle the requirements of a
 particular setup.
 

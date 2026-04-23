@@ -1,8 +1,8 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_configuration:
+.. _kremail_configuration:
 
-remail configuration guide
+kremail configuration guide
 ==========================
 
 Introduction
@@ -12,7 +12,7 @@ The configuration files are simple yaml files which only use the very basic
 yaml components. The yaml file does not have a schema yet, but the
 configuration parser is doing extensive verification.
 
-See :ref:`remail_daemon_config_man` for a detailed explanation of the
+See :ref:`kremail-daemon_config_man` for a detailed explanation of the
 configuration files and the configuration items.
 
 The examples directory in Documentation contains a full dummy configuration
@@ -51,24 +51,24 @@ Public keys
 ^^^^^^^^^^^
 
 The public GPG keys of the subscribers in the mailing list specific keyring
-are always trusted by remail. The list administrator is responsible for
+are always trusted by kremail. The list administrator is responsible for
 verifying the authenticity of the subscribers key, so extensive trust
 management does not make sense and just complicates the handling.
 
-remail does not try to update the keyring at any time. This is in the
+kremail does not try to update the keyring at any time. This is in the
 responsibility of the list administrator. Automatic updates are not a
 really good idea in the light of the recent attacks on the PGP
 infrastructure.
 
 The public S/MIME certificates are verified against the CA certificates
-which are provided and managed by the remail base administrator as part of
+which are provided and managed by the kremail base administrator as part of
 the base configuration.
 
 PGP backend selection
 ---------------------
 
-remail supports two PGP backends, configured via the ``pgp_backend``
-option in ``remail.yaml``:
+kremail supports two PGP backends, configured via the ``pgp_backend``
+option in ``kremail.yaml``:
 
 gnupg (default)
 ^^^^^^^^^^^^^^^
@@ -170,12 +170,12 @@ Base configuration
 To configure the list daemon the following configuration files need to be
 created or modified:
 
- - remail.yaml
+ - kremail.yaml
 
-remail.yaml:
+kremail.yaml:
 
-   The main configuration file for the remail daemon. See
-   :ref:`remail_daemon_config_man` for a detailed information of the file.
+   The main configuration file for the kremail daemon. See
+   :ref:`kremail-daemon_config_man` for a detailed information of the file.
 
 List configuration
 ------------------
@@ -190,7 +190,7 @@ created or modified:
 list.yaml:
 
    The list specific configuration file for the mailing list. It contains
-   the subscriber list.  See :ref:`remail_daemon_config_man` for a detailed
+   the subscriber list.  See :ref:`kremail-daemon_config_man` for a detailed
    information of the file.
 
 template_admin:
@@ -208,11 +208,11 @@ Public mail
 Request or configure a user account for receiving list mail. This mail
 account acts as a catch all for the list, the list-owner and list-bounce
 addresses. If more than one mailing list is served by the list daemon then
-the user mail account can receive all mails for the lists. remail finds the
+the user mail account can receive all mails for the lists. kremail finds the
 appropriate mailing list for the various addresses.
 
-remail does not retrieve mail from a public mail server as this is outside
-the scope of remail and depends on the particular setup. remail expects the
+kremail does not retrieve mail from a public mail server as this is outside
+the scope of kremail and depends on the particular setup. kremail expects the
 incoming mails to be delivered into a maildir. Tools like getmail,
 fetchmail can handle that as well as SMTP servers.
 
@@ -220,7 +220,7 @@ fetchmail can handle that as well as SMTP servers.
 Local mail transport
 --------------------
 
-remail delivers the outgoing mail to the local SMTP server. The
+kremail delivers the outgoing mail to the local SMTP server. The
 configuration for the SMTP server to relay the mails to the public facing
 machines is outside the scope of this documentation and depends on the SMTP
 server variant you are using.

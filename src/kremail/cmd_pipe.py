@@ -3,21 +3,21 @@
 # Copyright Thomas Gleixner <tglx@linutronix.de>
 #
 
-from remail.utils import logger
-from remail.version import __version__
-from remail.remaild import remaild
-
+import os
+import sys
 from argparse import ArgumentParser
 
-import sys
-import os
+from kremail.kremaild import kremaild
+from kremail.utils import logger
+from kremail.version import __version__
 
-def exit_daemon(logger, res):
-    logger.log('Stopped\n')
+
+def exit_daemon(log, res):
+    log.log('Stopped\n')
     sys.exit(res)
 
-if __name__ == '__main__':
-    parser = ArgumentParser(description='remail pipe')
+def main():
+    parser = ArgumentParser(description='kremail pipe')
     parser.add_argument('config', help='Config file')
     parser.add_argument('--cfgupdate', '-c', dest='cfgupdate',
                         action='store_true',
@@ -27,11 +27,11 @@ if __name__ == '__main__':
     parser.add_argument('--verbose', '-v', dest='verbose', action='store_true',
                         help='Verbose logging')
     parser.add_argument('--version', '-V', action='version',
-                        version='%(prog)s {version}'.format(version=__version__))
+                        version=f'%(prog)s {__version__}')
     args = parser.parse_args()
 
-    logger = logger(use_syslog=args.syslog, verbose=args.verbose)
-    logger.log("Started\n")
+    log = logger(use_syslog=args.syslog, verbose=args.verbose)
+    log.log("Started\n")
 
     # Change into the directory in which the config file resides
     wdir = os.path.dirname(args.config)
@@ -40,13 +40,13 @@ if __name__ == '__main__':
         args.config = os.path.basename(args.config)
 
     try:
-        rd = remaild(args.config, logger)
+        rd = kremaild(args.config, log)
     except Exception as ex:
         '''
         Exceptions which reach here are fatal
         '''
-        logger.log_exception('', ex, verbose=True)
-        exit_daemon(logger, 11)
+        log.log_exception('', ex, verbose=True)
+        exit_daemon(log, 11)
 
     try:
         res = rd.handle_pipe(args.cfgupdate)
@@ -54,7 +54,10 @@ if __name__ == '__main__':
         '''
         Exceptions which reach here are fatal
         '''
-        logger.log_exception('', ex, verbose=True)
+        log.log_exception('', ex, verbose=True)
         res = 12
 
-    exit_daemon(logger, res)
+    exit_daemon(log, res)
+
+if __name__ == '__main__':
+    main()

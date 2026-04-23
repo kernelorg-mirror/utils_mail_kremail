@@ -12,8 +12,8 @@ import pytest
 
 from pysequoia import Cert
 
-from remail.mail import msg_from_string, msg_from_bytes, sender_info
-from remail.mail import msg_sanitize_incoming
+from kremail.mail import msg_from_string, msg_from_bytes, sender_info
+from kremail.mail import msg_sanitize_incoming
 
 
 REMAIL_TEST_DIR = os.path.expanduser('~/work/temp/remail/remail-test')
@@ -48,7 +48,7 @@ def list_key():
 @pytest.fixture(scope='module')
 def sequoia_backend(list_key):
     """Set up a sequoia backend with the list's private key."""
-    from remail.sequoia import gpg_crypt
+    from kremail.sequoia import gpg_crypt
 
     class Cfg:
         keydir = '/nonexistent'
@@ -240,7 +240,7 @@ class TestSequoiaRoundTrip:
         assert len(sample) > 0
 
         from pysequoia import encrypt as sq_encrypt
-        from remail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_gpg_payload
 
         succeeded = 0
         failed = []

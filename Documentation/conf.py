@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# remail documentation build configuration
+# kremail documentation build configuration
 
 import glob
 
-project = 'remail'
+project = 'kremail'
 copyright = '2018-2026, Thomas Gleixner, Konstantin Ryabitsev'
 author = 'Thomas Gleixner, Konstantin Ryabitsev'
 

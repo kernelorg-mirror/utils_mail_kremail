@@ -10,9 +10,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs7
 
-from remail.mail import msg_from_string, sender_info
-from remail.smime import (
-    RemailSmimeException,
+from kremail.mail import msg_from_string, sender_info
+from kremail.smime import (
+    KremailSmimeException,
     smime_crypt,
     smime_sender_info,
     _load_cert,
@@ -206,7 +206,7 @@ class TestCheckCert:
 
         sc = smime_crypt(smime_env['cfg'], smime_env['list_account'],
                          checkkey=False)
-        with pytest.raises(RemailSmimeException, match='expired'):
+        with pytest.raises(KremailSmimeException, match='expired'):
             sc.check_cert(FakeAccount(addr))
 
     def test_not_yet_valid_cert(self, smime_env):
@@ -219,7 +219,7 @@ class TestCheckCert:
 
         sc = smime_crypt(smime_env['cfg'], smime_env['list_account'],
                          checkkey=False)
-        with pytest.raises(RemailSmimeException, match='not yet valid'):
+        with pytest.raises(KremailSmimeException, match='not yet valid'):
             sc.check_cert(FakeAccount(addr))
 
     def test_wrong_email_cert(self, smime_env):
@@ -231,13 +231,13 @@ class TestCheckCert:
 
         sc = smime_crypt(smime_env['cfg'], smime_env['list_account'],
                          checkkey=False)
-        with pytest.raises(RemailSmimeException, match='not matching'):
+        with pytest.raises(KremailSmimeException, match='not matching'):
             sc.check_cert(FakeAccount(addr))
 
     def test_missing_cert(self, smime_env):
         sc = smime_crypt(smime_env['cfg'], smime_env['list_account'],
                          checkkey=False)
-        with pytest.raises(RemailSmimeException, match='not loadable'):
+        with pytest.raises(KremailSmimeException, match='not loadable'):
             sc.check_cert(FakeAccount('nonexistent@example.com'))
 
 
@@ -251,7 +251,7 @@ class TestSmimeCryptInit:
 
     def test_init_with_missing_key(self, smime_env):
         bad_account = FakeAccount('nobody@example.com')
-        with pytest.raises(RemailSmimeException, match='not loadable'):
+        with pytest.raises(KremailSmimeException, match='not loadable'):
             smime_crypt(smime_env['cfg'], bad_account)
 
     def test_init_checkkey_false(self, smime_env):
@@ -327,7 +327,7 @@ class TestEncryptDecrypt:
             smime_env['global_certs'], smime_env['list_certs'], sign=False)
         encryptor = smime_crypt(cfg, smime_env['list_account'])
         msg = self._make_msg()
-        with pytest.raises(RemailSmimeException, match='Error when encrypting'):
+        with pytest.raises(KremailSmimeException, match='Error when encrypting'):
             encryptor.encrypt(msg, FakeAccount('nobody@example.com'))
 
     def test_decrypt_non_smime_returns_none(self, smime_env):

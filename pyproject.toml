@@ -3,8 +3,8 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "remail"
-version = "0.14"
+name = "kremail"
+version = "2.0-dev"
 description = "Encrypted mailing list processor"
 license = "GPL-2.0-only"
 requires-python = ">= 3.10"
@@ -102,22 +102,22 @@ ignore_missing_imports = true
 # These modules use dynamic attribute setting (set_defaults) and
 # subclass untyped externals that mypy can't follow.
 module = [
-    "remail.config",
-    "remail.remaild",
+    "kremail.config",
+    "kremail.kremaild",
 ]
 disable_error_code = ["attr-defined", "misc", "union-attr"]
 
 [[tool.mypy.overrides]]
 # mail.py uses email.policy internals that aren't fully typed
-module = "remail.mail"
+module = "kremail.mail"
 disable_error_code = ["attr-defined"]
 
 [[tool.mypy.overrides]]
 # maillist uses optional self.gpg/self.smime that can be None
-module = "remail.maillist"
+module = "kremail.maillist"
 disable_error_code = ["union-attr", "assignment"]
 
 [project.scripts]
-remail-daemon = "remail.cmd_daemon:main"
-remail-pipe = "remail.cmd_pipe:main"
-remail-chkcfg = "remail.cmd_chkcfg:main"
+kremail-daemon = "kremail.cmd_daemon:main"
+kremail-pipe = "kremail.cmd_pipe:main"
+kremail-chkcfg = "kremail.cmd_chkcfg:main"

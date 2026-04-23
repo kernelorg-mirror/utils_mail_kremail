@@ -7,7 +7,7 @@
 from ruamel.yaml import YAML
 
 
-class RemailTrackerException(Exception):
+class KremailTrackerException(Exception):
     pass
 
 class account_tracking:
@@ -112,7 +112,7 @@ class account_tracking:
             self.yaml.dump(self.tracked, open(self.config.tracking_file, 'w'))
         except Exception as ex:
             txt = 'Failed to dump to %s: %s' %(self.config.tracking_file, ex)
-            raise RemailTrackerException(txt) from ex
+            raise KremailTrackerException(txt) from ex
 
     def freeze_account(self, acc):
         self.tracked[acc.addr] = 'FROZEN'

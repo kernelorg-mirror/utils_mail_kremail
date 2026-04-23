@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright Thomas Gleixner <tglx@linutronix.de>
 #
-# Utilities, RemailException and assorted stuff
+# Utilities, KremailException and assorted stuff
 
 import os
 import sys
@@ -10,7 +10,7 @@ import syslog
 import traceback
 
 
-class RemailException(Exception):
+class KremailException(Exception):
     pass
 
 class logger:

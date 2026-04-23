@@ -4,10 +4,10 @@ import os
 import pytest
 import gnupg
 
-from remail.mail import msg_from_string, sender_info
-from remail.gpg import (
-    RemailGPGException,
-    RemailGPGKeyException,
+from kremail.mail import msg_from_string, sender_info
+from kremail.gpg import (
+    KremailGPGException,
+    KremailGPGKeyException,
     gpg_crypt,
     gpg_sender_info,
 )
@@ -147,7 +147,7 @@ class TestInit:
     def test_init_missing_key(self, gpg_env):
         bad_account = FakeAccount('nobody@example.com',
                                   fingerprint='DEADBEEFDEADBEEF')
-        with pytest.raises(RemailGPGKeyException, match='No public key'):
+        with pytest.raises(KremailGPGKeyException, match='No public key'):
             gpg_crypt(gpg_env['cfg'], bad_account)
 
     def test_init_checkkey_false(self, gpg_env):
@@ -168,7 +168,7 @@ class TestCheckKey:
                        checkkey=False)
         bad_account = FakeAccount('nobody@example.com',
                                   fingerprint='DEADBEEFDEADBEEF')
-        with pytest.raises(RemailGPGKeyException, match='No public key'):
+        with pytest.raises(KremailGPGKeyException, match='No public key'):
             gc.check_key(bad_account)
 
     def test_wrong_uid_strict(self, gpg_env):
@@ -176,7 +176,7 @@ class TestCheckKey:
                        checkkey=False)
         wrong_account = FakeAccount('wrong@example.com',
                                     fingerprint=gpg_env['sub_fpr'])
-        with pytest.raises(RemailGPGKeyException, match='not in GPG key'):
+        with pytest.raises(KremailGPGKeyException, match='not in GPG key'):
             gc.check_key(wrong_account)
 
     def test_wrong_uid_non_strict(self, gpg_env, capsys):

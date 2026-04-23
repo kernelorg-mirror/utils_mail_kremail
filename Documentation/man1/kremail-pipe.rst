@@ -1,19 +1,19 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_pipe_man:
+.. _kremail-pipe_man:
 
-remail_pipe manual page
+kremail-pipe manual page
 =========================
 
 Synopsis
 --------
 
-**remail_pipe** [*options*] config_file
+**kremail-pipe** [*options*] config_file
 
 Description
 -----------
 
-:program:`remail_pipe`, The pipe script for decrypting incoming mail and
+:program:`kremail-pipe`, The pipe script for decrypting incoming mail and
 sending it re-encrypted to the subscribers of an encrypted mailing
 list. The incoming mail is read from stdin.
 
@@ -45,7 +45,7 @@ Options
 Configuration file
 ------------------
 
-remail_pipe reads the configuration file which was handed in as command
+kremail-pipe reads the configuration file which was handed in as command
 line argument.  The configuration file is a simple yaml file. Non-mandatory
 configuration options which are not in the configuration file are set to
 the default values.
@@ -56,9 +56,9 @@ See the configuration file man page for detailed information.
 Work directory
 --------------
 
-remail pipe assumes that the configuration file is in the work directory
+kremail pipe assumes that the configuration file is in the work directory
 which has a defined layout and content. The directory structure is
-documented in the full remail documentation along with hints how to manage
+documented in the full kremail documentation along with hints how to manage
 encrypted mailing lists.
 
 Exit codes
@@ -79,4 +79,4 @@ Exit codes
 
 See also
 --------
-:manpage:`remail.config(5)`
+:manpage:`kremail.config(5)`

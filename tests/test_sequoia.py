@@ -6,10 +6,10 @@ import pytest
 
 from pysequoia import Cert
 
-from remail.mail import msg_from_string, sender_info
-from remail.sequoia import (
-    RemailGPGException,
-    RemailGPGKeyException,
+from kremail.mail import msg_from_string, sender_info
+from kremail.sequoia import (
+    KremailGPGException,
+    KremailGPGKeyException,
     gpg_crypt,
     gpg_sender_info,
     _load_certs_from_dir,
@@ -160,7 +160,7 @@ class TestInit:
 
     def test_init_missing_key(self, sequoia_env):
         bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
-        with pytest.raises(RemailGPGKeyException, match='No public key'):
+        with pytest.raises(KremailGPGKeyException, match='No public key'):
             _make_gpg_crypt(sequoia_env['cfg'], bad_account,
                             sequoia_env['certs'])
 
@@ -181,7 +181,7 @@ class TestCheckKey:
         gc = _make_gpg_crypt(sequoia_env['cfg'], sequoia_env['list_account'],
                              sequoia_env['certs'], checkkey=False)
         bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
-        with pytest.raises(RemailGPGKeyException, match='No public key'):
+        with pytest.raises(KremailGPGKeyException, match='No public key'):
             gc.check_key(bad_account)
 
     def test_expired_key(self, sequoia_env):
@@ -198,7 +198,7 @@ class TestCheckKey:
                              certs, checkkey=False)
         expired_account = FakeAccount('expired@example.com',
                                       fingerprint=expired_cert.fingerprint)
-        with pytest.raises(RemailGPGKeyException, match='expired'):
+        with pytest.raises(KremailGPGKeyException, match='expired'):
             gc.check_key(expired_account)
 
     def test_wrong_uid_strict(self, sequoia_env):
@@ -206,7 +206,7 @@ class TestCheckKey:
                              sequoia_env['certs'], checkkey=False)
         wrong_account = FakeAccount('wrong@example.com',
                                     fingerprint=sequoia_env['sub_cert'].fingerprint)
-        with pytest.raises(RemailGPGKeyException, match='not in GPG key'):
+        with pytest.raises(KremailGPGKeyException, match='not in GPG key'):
             gc.check_key(wrong_account)
 
     def test_wrong_uid_non_strict(self, sequoia_env, capsys):
@@ -299,7 +299,7 @@ class TestEncryptDecrypt:
                                     sequoia_env['certs'])
         msg = self._make_msg()
         bad_account = FakeAccount('nobody@example.com', fingerprint='DEADBEEF')
-        with pytest.raises(RemailGPGException, match='No key found'):
+        with pytest.raises(KremailGPGException, match='No key found'):
             encryptor.encrypt(msg, bad_account)
 
     def test_decrypt_plain_non_pgp(self, sequoia_env):

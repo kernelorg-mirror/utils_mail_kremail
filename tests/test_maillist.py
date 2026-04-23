@@ -5,9 +5,9 @@ import pytest
 
 from pysequoia import Cert
 
-from remail.mail import msg_from_string, sender_info
-from remail.maillist import maillist
-from remail.config import (
+from kremail.mail import msg_from_string, sender_info
+from kremail.maillist import maillist
+from kremail.config import (
     destination,
     listaddrs,
     accounts_config,
@@ -20,8 +20,8 @@ from remail.config import (
     smime_config,
     gpg_config,
 )
-from remail.sequoia import gpg_crypt as sequoia_crypt
-from remail.utils import logger
+from kremail.sequoia import gpg_crypt as sequoia_crypt
+from kremail.utils import logger
 
 
 def _generate_cert(user_id):
@@ -190,7 +190,7 @@ def ml_env(tmp_path):
     ml.enabled = True
     ml.gpg = gpg_backend
 
-    from remail.tracking import account_tracking
+    from kremail.tracking import account_tracking
     ml.tracking = account_tracking(list_cfg.tracking, log)
 
     return {
@@ -427,7 +427,7 @@ class TestDecryptMail:
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
 
-        from remail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_gpg_payload
         msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
 
         assert msg.get_content_type() == 'multipart/encrypted'
@@ -467,7 +467,7 @@ class TestProcessMail:
     def _encrypt_to_list(self, ml_env, msg):
         """Encrypt a message to the list key, simulating incoming mail."""
         from pysequoia import encrypt as sq_encrypt
-        from remail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_gpg_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
@@ -696,7 +696,7 @@ class TestArchiveCornerCases:
 class TestProcessMailDisabledSubs:
     def _encrypt_to_list(self, ml_env, msg):
         from pysequoia import encrypt as sq_encrypt
-        from remail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_gpg_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
@@ -750,7 +750,7 @@ class TestProcessMailDisabledSubs:
 class TestModerationWithEncryption:
     def _encrypt_to_list(self, ml_env, msg):
         from pysequoia import encrypt as sq_encrypt
-        from remail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_gpg_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])

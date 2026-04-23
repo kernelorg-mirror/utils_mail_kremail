@@ -1,0 +1,13 @@
+[Unit]
+Description=kremail server
+After=syslog.target network.target
+ConditionPathExists=/home/kremail/kremail/kremail.yaml
+
+[Service]
+Type=simple
+User=kremail
+WorkDir=~/kremail
+ExecStart=/usr/bin/kremail-daemon -v /home/kremail/kremail/kremail.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+[Install]
+WantedBy=default.target

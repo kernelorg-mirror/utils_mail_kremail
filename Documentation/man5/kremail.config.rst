@@ -1,20 +1,20 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_daemon_config_man:
+.. _kremail-daemon_config_man:
 
-remail_daemon.config manual page
+kremail-daemon.config manual page
 ================================
 
 Synopsis
 --------
 
-remail.yaml
+kremail.yaml
 list.yaml
 
 Description
 -----------
 
-This manual describes the configuration file format for the remail daemon.
+This manual describes the configuration file format for the kremail daemon.
 
 The configuration files are using yaml syntax. There are two types of
 configuration files:
@@ -84,11 +84,11 @@ The configuration directory structure is fixed and looks like this::
   │   ├── cur
   │   ├── new
   │   └── tmp
-  └── remail.yaml
+  └── kremail.yaml
 
 The base directory contains:
 
-  - The main configuration file (remail.yaml).
+  - The main configuration file (kremail.yaml).
 
   - The S/MIME directory (.certs).
 
@@ -171,7 +171,7 @@ Base items:
 
     Set to True to enable mail delivery via SMTP to the SMTP server on
     localhost. The SMTP server is responsible for relaying the mails to a
-    public mail server. remail does not implement any other transport for
+    public mail server. kremail does not implement any other transport for
     outgoing mail and the target server is therefore not configurable.
 
     If False the encrypted mails are delivered to stdout. That's mainly a
@@ -415,7 +415,7 @@ The list administrators section:
      This may also be a valid option for some subscribers, for example in
      scenarios where the mail provider manages the subscriber key (sic!)
      and does server side decryption anyway, or when mail is delivered to
-     an inbox stored on the same infrastructure as remail itself.
+     an inbox stored on the same infrastructure as kremail itself.
      Not recommended for most cases.
 
      Optional, defaults to False. Note, this is mutually exclusive with
@@ -469,7 +469,7 @@ allows one additional field:
 
 See also
 --------
-:manpage:`remail_daemon(1)`
-:manpage:`remail_chkcfg(1)`
-:manpage:`remail_pipe(1)`
+:manpage:`kremail-daemon(1)`
+:manpage:`kremail-chkcfg(1)`
+:manpage:`kremail-pipe(1)`
 

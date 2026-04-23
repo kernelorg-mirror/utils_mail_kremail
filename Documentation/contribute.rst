@@ -1,6 +1,6 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_contribute:
+.. _kremail_contribute:
 
 Contributing
 ============
@@ -8,15 +8,15 @@ Contributing
 Repository
 ----------
 
-remail is hosted on git.kernel.org:
+kremail is hosted on git.kernel.org:
 
-  https://git.kernel.org/pub/scm/linux/kernel/git/mricon/remail.git/
+  https://git.kernel.org/pub/scm/linux/kernel/git/mricon/kremail.git/
 
 
 Running the tests
 -----------------
 
-remail uses pytest for testing. To run the test suite::
+kremail uses pytest for testing. To run the test suite::
 
     pip install .[test,sequoia]
     pytest tests/

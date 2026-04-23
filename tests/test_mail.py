@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
-from remail.mail import (
+from kremail.mail import (
     email_addr_valid,
     get_raw_email_addr,
     msg_is_autoreply,

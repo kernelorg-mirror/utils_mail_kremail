@@ -8,7 +8,7 @@ import time
 
 import gnupg
 
-from remail.mail import (
+from kremail.mail import (
     get_raw_email_addr,
     msg_from_string,
     msg_get_payload_as_string,
@@ -18,10 +18,10 @@ from remail.mail import (
 )
 
 
-class RemailGPGException(Exception):
+class KremailGPGException(Exception):
     pass
 
-class RemailGPGKeyException(Exception):
+class KremailGPGKeyException(Exception):
     pass
 
 class gpg_sender_info:
@@ -91,7 +91,7 @@ class gpg_crypt:
         for uid in key['uids']:
             txt += ' %s' %uid
         if strict:
-            raise RemailGPGKeyException(txt)
+            raise KremailGPGKeyException(txt)
         txt += '\n  strict_uid is off, continuing anyway'
         print(txt)
 
@@ -105,7 +105,7 @@ class gpg_crypt:
 
         txt = 'Account %s' % addr
         txt += ' GPG key %s expired' % key['fingerprint']
-        raise RemailGPGKeyException(txt)
+        raise KremailGPGKeyException(txt)
 
     def _check_key(self, keys, account, private=False):
         for key in keys:
@@ -123,7 +123,7 @@ class gpg_crypt:
             txt = 'No private key found for %s' % account.addr
         else:
             txt = 'No public key found for %s' % account.addr
-        raise RemailGPGKeyException(txt)
+        raise KremailGPGKeyException(txt)
 
     def check_key(self, account):
         self._check_key(self.keys, account)
@@ -141,7 +141,7 @@ class gpg_crypt:
                                sign=signit)
         if enc.ok:
             return str(enc)
-        raise RemailGPGException('Encryption fail: %s' % enc.status)
+        raise KremailGPGException('Encryption fail: %s' % enc.status)
 
     def gpg_encrypt(self, msg, account):
         ''' Encrypt a message for a subscriber. Depending on the
@@ -193,7 +193,7 @@ class gpg_crypt:
             # for a mail server message.
             rp = msg.get('Return-path')
             if rp and rp != '<>':
-                raise RemailGPGException('Decryption failed: %s' % plain.status)
+                raise KremailGPGException('Decryption failed: %s' % plain.status)
         return msg
 
     def gpg_decrypt_enveloped(self, msg, sinfo):
@@ -203,20 +203,20 @@ class gpg_crypt:
         contents = msg.get_payload()
         proto = msg.get_param('protocol')
         if proto != 'application/pgp-encrypted':
-            raise RemailGPGException('PGP wrong protocol %s' % proto)
+            raise KremailGPGException('PGP wrong protocol %s' % proto)
         if len(contents) != 2:
-            raise RemailGPGException('PGP content length %d' % len(contents))
+            raise KremailGPGException('PGP content length %d' % len(contents))
         ct = contents[0].get_content_type()
         if ct != 'application/pgp-encrypted':
-            raise RemailGPGException('PGP wrong app type %s' % ct)
+            raise KremailGPGException('PGP wrong app type %s' % ct)
         ct = contents[1].get_content_type()
         if ct != 'application/octet-stream':
-            raise RemailGPGException('PGP wrong app type %s' % ct)
+            raise KremailGPGException('PGP wrong app type %s' % ct)
 
         plain = self.gpg.decrypt(contents[1].get_payload(decode=True),
                                  always_trust=self.config.always_trust)
         if not plain.ok:
-            raise RemailGPGException('Decryption failed: %s' % plain.status)
+            raise KremailGPGException('Decryption failed: %s' % plain.status)
 
         if plain.signature_id:
             msg_set_header(msg, 'Signature-Id', plain.username)

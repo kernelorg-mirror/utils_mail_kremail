@@ -1,11 +1,11 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_licensing_rules:
+.. _kremail_licensing_rules:
 
-remail licensing rules
+kremail licensing rules
 ======================
 
-The remail project is provided under the terms of the GNU General Public
+The kremail project is provided under the terms of the GNU General Public
 License version 2 only (GPL-2.0-only), as provided in LICENSES/GPL-2.0.
 
 This documentation file provides a description of how each source file
@@ -35,8 +35,8 @@ identifiers are managed by the SPDX Workgroup at the Linux Foundation and
 have been agreed on by partners throughout the industry, tool vendors, and
 legal teams.  For further information see https://spdx.org/
 
-The remail prokect requires the precise SPDX identifier in all source
-files.  The valid identifiers used in the remail project are explained in
+The kremail prokect requires the precise SPDX identifier in all source
+files.  The valid identifiers used in the kremail project are explained in
 the section `License identifiers`_ and have been retrieved from the
 official SPDX license list at https://spdx.org/licenses/ along with the
 license texts.
@@ -85,7 +85,7 @@ License identifier syntax
 
    AND should be used if the file has multiple licenses whose terms all
    apply to use the file. For example, if code is inherited from another
-   project and permission has been given to put it in the remail project,
+   project and permission has been given to put it in the kremail project,
    but the original license terms need to remain in effect::
 
       # SPDX-License-Identifier: GPL-2.0-only AND MIT

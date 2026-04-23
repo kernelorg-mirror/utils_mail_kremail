@@ -1,20 +1,20 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_chkcfg_man:
+.. _kremail-chkcfg_man:
 
 
-remail_chkcfg manual page
+kremail-chkcfg manual page
 =========================
 
 Synopsis
 --------
 
-**remail_chkcfg** [*options*] config_file
+**kremail-chkcfg** [*options*] config_file
 
 Description
 -----------
 
-:program:`remail_chkcfg`, A program to check and display show the
+:program:`kremail-chkcfg`, A program to check and display show the
 configuration of a crypto mailing list
 
 It reads the configuration file, verifies for correctness and displays the
@@ -66,4 +66,4 @@ of the keys for each subscriber.
 
 See also
 --------
-:manpage:`remail.config(5)`
+:manpage:`kremail.config(5)`

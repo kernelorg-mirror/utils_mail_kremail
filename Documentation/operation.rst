@@ -1,14 +1,14 @@
 .. SPDX-License-Identifier: GPL-2.0
 
-.. _remail_operation:
+.. _kremail_operation:
 
-remail operation related information
+kremail operation related information
 ====================================
 
 Mails to list administrators
 ----------------------------
 
-remail sends mail to the list administrators in case of failures or email
+kremail sends mail to the list administrators in case of failures or email
 related issues. The mails are either incoming mails or mails composed from
 the template_admin file.
 
@@ -56,8 +56,8 @@ take care of them.
 Subscriber status
 -----------------
 
-remail has subscriber state tracking for each mailing list. The tracking
-status is maintained in the file tracking.yaml which is managed by remail
+kremail has subscriber state tracking for each mailing list. The tracking
+status is maintained in the file tracking.yaml which is managed by kremail
 in the mailing list specific directory.
 
 The states are stored in a subscriber email-address mapping. The possible

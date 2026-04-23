@@ -8,14 +8,14 @@ import sys
 from argparse import ArgumentParser
 from typing import Any
 
-from remail.maillist import maillist_checker
-from remail.remaild import remaild
-from remail.utils import logger
-from remail.version import __version__
+from kremail.kremaild import kremaild
+from kremail.maillist import maillist_checker
+from kremail.utils import logger
+from kremail.version import __version__
 
 
 def main():
-    parser = ArgumentParser(description='remail config checker')
+    parser = ArgumentParser(description='kremail config checker')
     parser.add_argument('config', help='Config file')
     parser.add_argument('--enabled', '-e', dest='enabled', action='store_true',
                         help='Show a list of enabled accounts. Implies -lnq')
@@ -45,9 +45,9 @@ def main():
         args.config = os.path.basename(args.config)
 
     try:
-        rd: Any  # remaild or maillist_checker
+        rd: Any  # kremaild or maillist_checker
         if not args.islist:
-            rd = remaild(args.config, log)
+            rd = kremaild(args.config, log)
         else:
             rd = maillist_checker(args.config, log)
     except Exception as ex:
