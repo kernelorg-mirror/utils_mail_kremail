@@ -2,24 +2,31 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright Konstantin Ryabitsev <konstantin@linuxfoundation.org>
 #
-# GPG mail encryption/decryption using pysequoia
+# OpenPGP mail encryption/decryption using pysequoia
 
 import os
 
 from pysequoia import ArmorKind, Cert, armor, decrypt, encrypt
 
-from kremail.gpg import KremailGPGException, KremailGPGKeyException
 from kremail.mail import (
     get_raw_email_addr,
     msg_from_string,
     msg_get_payload_as_string,
-    msg_set_gpg_payload,
     msg_set_header,
+    msg_set_openpgp_payload,
     msg_set_payload,
 )
 
 
-class gpg_sender_info:
+class KremailOpenPGPException(Exception):
+    pass
+
+
+class KremailOpenPGPKeyException(Exception):
+    pass
+
+
+class openpgp_sender_info:
     def __init__(self, cert, sigs):
         self.cert = cert
         self.sigs = sigs
@@ -66,7 +73,7 @@ def _load_certs_from_dir(keydir):
     return certs
 
 
-class gpg_crypt:
+class openpgp_crypt:
     def __init__(self, gpgcfg, account, checkkey=True):
         self.config = gpgcfg
         self.account = account
@@ -94,7 +101,7 @@ class gpg_crypt:
         txt = 'Account address/alias %s' % addr
         txt += ' not in GPG key %s\nuids:  %s' % (cert.fingerprint, uids)
         if strict:
-            raise KremailGPGKeyException(txt)
+            raise KremailOpenPGPKeyException(txt)
         txt += '\n  strict_uid is off, continuing anyway'
         print(txt)
 
@@ -109,7 +116,7 @@ class gpg_crypt:
 
         txt = 'Account %s' % addr
         txt += ' GPG key %s expired' % cert.fingerprint
-        raise KremailGPGKeyException(txt)
+        raise KremailOpenPGPKeyException(txt)
 
     def _check_key(self, certs, account, private=False):
         cert = certs.get(account.fingerprint)
@@ -118,11 +125,11 @@ class gpg_crypt:
                 txt = 'No private key found for %s' % account.addr
             else:
                 txt = 'No public key found for %s' % account.addr
-            raise KremailGPGKeyException(txt)
+            raise KremailOpenPGPKeyException(txt)
 
         if private and not cert.has_secret_keys:
             txt = 'No private key found for %s' % account.addr
-            raise KremailGPGKeyException(txt)
+            raise KremailOpenPGPKeyException(txt)
 
         # Validate that it's the right one
         self._check_key_addr(cert, account.addr, account.strict_uid)
@@ -134,7 +141,7 @@ class gpg_crypt:
         cert = self.certs.get(account.fingerprint)
         if not cert:
             txt = 'No public key found for %s' % account.addr
-            raise KremailGPGKeyException(txt)
+            raise KremailOpenPGPKeyException(txt)
         self._check_key_addr(cert, account.addr, account.strict_uid)
         for alias in account.aliases:
             self._check_key_addr(cert, alias, account.strict_uid)
@@ -158,11 +165,11 @@ class gpg_crypt:
                       signer=signer, armor=self.config.armor)
         return enc.decode() if isinstance(enc, bytes) else str(enc)
 
-    def gpg_encrypt(self, msg, account):
+    def openpgp_encrypt(self, msg, account):
         '''Encrypt a message for a subscriber.'''
         recipient_cert = self.certs.get(account.fingerprint)
         if not recipient_cert:
-            raise KremailGPGException('No key found for %s' % account.addr)
+            raise KremailOpenPGPException('No key found for %s' % account.addr)
 
         payload = msg.get_payload()
 
@@ -176,7 +183,7 @@ class gpg_crypt:
         # Extract payload for encryption
         payload = msg_get_payload_as_string(msg)
         encpl = self.do_encrypt(payload, recipient_cert)
-        msg_set_gpg_payload(msg, encpl, account.addr)
+        msg_set_openpgp_payload(msg, encpl, account.addr)
         return msg
 
     def set_sender_info(self, sinfo, decrypted):
@@ -190,20 +197,20 @@ class gpg_crypt:
                 if fpr and fpr in self.certs:
                     cert = self.certs[fpr]
                     break
-        sinfo.info = gpg_sender_info(cert, sigs)
+        sinfo.info = openpgp_sender_info(cert, sigs)
 
     def _do_decrypt(self, data):
         '''Decrypt data using the account's secret key'''
         account_cert = self.certs.get(self.account.fingerprint)
         if not account_cert or not account_cert.secrets:
-            raise KremailGPGException('No private key available for decryption')
+            raise KremailOpenPGPException('No private key available for decryption')
 
         if isinstance(data, str):
             data = data.encode()
 
         return decrypt(data, decryptor=account_cert.secrets.decryptor())
 
-    def gpg_decrypt_plain(self, msg, sinfo):
+    def openpgp_decrypt_plain(self, msg, sinfo):
         '''
         Try to decrypt inline plain/text
 
@@ -232,31 +239,31 @@ class gpg_crypt:
             else:
                 rp = msg.get('Return-path')
                 if rp and rp != '<>':
-                    raise KremailGPGException('Decryption failed: %s' % ex) from ex
+                    raise KremailOpenPGPException('Decryption failed: %s' % ex) from ex
         return msg
 
-    def gpg_decrypt_enveloped(self, msg, sinfo):
+    def openpgp_decrypt_enveloped(self, msg, sinfo):
         '''
         Try to decrypt an enveloped mail
         '''
         contents = msg.get_payload()
         proto = msg.get_param('protocol')
         if proto != 'application/pgp-encrypted':
-            raise KremailGPGException('PGP wrong protocol %s' % proto)
+            raise KremailOpenPGPException('PGP wrong protocol %s' % proto)
         if len(contents) != 2:
-            raise KremailGPGException('PGP content length %d' % len(contents))
+            raise KremailOpenPGPException('PGP content length %d' % len(contents))
         ct = contents[0].get_content_type()
         if ct != 'application/pgp-encrypted':
-            raise KremailGPGException('PGP wrong app type %s' % ct)
+            raise KremailOpenPGPException('PGP wrong app type %s' % ct)
         ct = contents[1].get_content_type()
         if ct != 'application/octet-stream':
-            raise KremailGPGException('PGP wrong app type %s' % ct)
+            raise KremailOpenPGPException('PGP wrong app type %s' % ct)
 
         data = contents[1].get_payload(decode=True)
         decrypted = self._do_decrypt(data)
         plaintext = decrypted.bytes
         if not plaintext:
-            raise KremailGPGException('Decryption returned no data')
+            raise KremailOpenPGPException('Decryption returned no data')
 
         self.set_sender_info(sinfo, decrypted)
         if decrypted.valid_sigs:
@@ -277,10 +284,10 @@ class gpg_crypt:
         ct = msg.get_content_type()
 
         if ct == 'text/plain':
-            return self.gpg_decrypt_plain(msgout, sinfo)
+            return self.openpgp_decrypt_plain(msgout, sinfo)
 
         elif ct == 'multipart/encrypted':
-            return self.gpg_decrypt_enveloped(msgout, sinfo)
+            return self.openpgp_decrypt_enveloped(msgout, sinfo)
 
         # There might be inline PGP with no mentioning in the content type
         if not msg.is_multipart():
@@ -298,4 +305,4 @@ class gpg_crypt:
         '''
         Encrypt a message for a recipient
         '''
-        return self.gpg_encrypt(msg, account)
+        return self.openpgp_encrypt(msg, account)

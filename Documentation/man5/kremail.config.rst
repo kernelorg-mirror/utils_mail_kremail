@@ -45,11 +45,9 @@ The configuration directory structure is fixed and looks like this::
   │   ├── admin1@some.domain.crt
   │   ├── admin2@other.domain.crt
   ├── .git
-  ├── .gnupg
-  │   ├── private-keys-v1.d
-  │   │   ├── XYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYX1.key
-  │   │   ├── YXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXY2.key
-  │   ├── pubring.kbx
+  ├── .pgpkeys
+  │   ├── ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
+  │   └── 1234567890ABCDEF1234567890ABCDEF12345678.asc
   ├── lists
   │   ├── list1
   │   │   ├── .certs
@@ -58,8 +56,8 @@ The configuration directory structure is fixed and looks like this::
   │   │   │   ├── subscr1-2@subscr2.domain.crt
   │   │   │   ├── admin1@some.domain.crt
   │   │   ├── .git
-  │   │   ├── .gnupg
-  │   │   │   └── pubring.kbx
+  │   │   ├── .pgpkeys
+  │   │   │   └── ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
   │   │   ├── list.yaml
   │   │   ├── template_admin
   │   │   └── template_welcome
@@ -70,8 +68,8 @@ The configuration directory structure is fixed and looks like this::
   │   │   │   ├── subscr2-2@subscr2.domain.crt
   │   │   │   ├── admin2@other.domain.crt
   │   │   ├── .git
-  │   │   ├── .gnupg
-  │   │   │   └── pubring.kbx
+  │   │   ├── .pgpkeys
+  │   │   │   └── ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
   │   │   ├── list.yaml
   │   │   ├── template_admin
   │   │   └── template_welcome
@@ -94,9 +92,10 @@ The base directory contains:
 
     .. warning:: It contains the private S/MIME keys of the lists.
 
-  - The GPG directory (.gnupg).
+  - The OpenPGP key directory (.pgpkeys). Keys are stored as individual
+    ASCII-armored .asc files named by fingerprint.
 
-    .. warning:: It contains the private GPG keys of the lists.
+    .. warning:: It contains the private OpenPGP keys of the lists.
 
   - The maildir directory to which the incoming mail gets delivered by a
     MTA or MRA.
@@ -117,8 +116,8 @@ The list directories contain:
   - The S/MIME directory (.certs). It contains the public S/MIME keys of the
     list subscribers and of the list itself.
 
-  - The GPG directory (.gnupg). It contains the public GPG keys of the list
-    subscribers and of the list itself.
+  - The OpenPGP key directory (.pgpkeys). It contains the public OpenPGP
+    keys of the list subscribers and of the list itself.
 
 
 Base configuration items
@@ -208,35 +207,20 @@ S/MIME options:
   then the public certificate of the list is not part of the welcome
   message which is sent to new recipients. 
 
-GPG options:
-^^^^^^^^^^^^
-    
+OpenPGP options:
+^^^^^^^^^^^^^^^^
+
   .. code-block:: yaml
 
      gpg:
-      always_trust:        True
       sign:                True
-      gpgbinary:           gpg
-
-  always_trust:
-
-   The public keyring of a list is managed by the list administrator. To
-   avoid having to manually tweak the trust DB, it's possible to force
-   trust mode on the keyring with this option. Defaults to True as the
-   trust establishment is the responsibility of the list administrator
-   anyway and setting this to True avoids a lot of pointless manual
-   operations.
 
   sign:
 
-   Sign the mails sent to GPG recipients with the lists key. Enabled by
-   default as this is the recommended way to send GPG mail. If disabled then
-   the public key of the list is not part of the welcome message which is
-   sent to new recipients.
-
-  gpgbinary:
-
-   Path to the GnuPG binary to use, defaults to "gpg".
+   Sign the mails sent to OpenPGP recipients with the list's key. Enabled
+   by default as this is the recommended way to send OpenPGP mail. If
+   disabled then the public key of the list is not part of the welcome
+   message which is sent to new recipients.
 
 The mailing lists collection:
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -297,7 +281,7 @@ The list base items:
   attach_sender_info:
 
     Collects information about the sender, email-address, encryption method
-    and if the mail is signed the GPG key or S/MIME certificate contained
+    and if the mail is signed the OpenPGP key or S/MIME certificate contained
     in the signature. This information is attached to the original mail as
     two seperate attachments (text info and key/certificate) if this is
     enabled and the sender is not subscribed to the list. This is for open

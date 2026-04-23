@@ -64,56 +64,18 @@ The public S/MIME certificates are verified against the CA certificates
 which are provided and managed by the kremail base administrator as part of
 the base configuration.
 
-PGP backend selection
----------------------
+OpenPGP
+-------
 
-kremail supports two PGP backends, configured via the ``pgp_backend``
-option in ``kremail.yaml``:
-
-gnupg (default)
-^^^^^^^^^^^^^^^
-
-Uses the ``python-gnupg`` library which shells out to the ``gpg`` binary.
-Keys are stored in a GnuPG keyring (``pubring.kbx``) in each list's
-``.gnupg/`` directory. Create and manage the private keys and subscriber
-keyrings with the GPG tool of your choice.
-
-To use this backend (the default)::
-
-    gpg:
-      pgp_backend: gnupg
-
-sequoia
-^^^^^^^
-
-Uses the ``pysequoia`` library which provides PGP operations via the
-Sequoia PGP Rust library. This backend does not require a ``gpg`` binary
-on the system.
-
-Keys are stored as individual ASCII-armored ``.asc`` files in each list's
-``.pgpkeys/`` directory, named by fingerprint (e.g.
-``ABCD1234...5678.asc``).
-
-To use this backend::
-
-    gpg:
-      pgp_backend: sequoia
-
-The ``pysequoia`` package must be installed (``pip install .[sequoia]``).
+kremail uses `Sequoia PGP <https://sequoia-pgp.org/>`_ (via the
+``pysequoia`` library) as its OpenPGP implementation. This backend
+does not require a ``gpg`` binary to be installed on the system.
 
 Key storage format
 ------------------
 
-GPG (gnupg backend)
-^^^^^^^^^^^^^^^^^^^
-
-GPG keys are stored in a GnuPG keyring in each list's ``.gnupg/``
-directory. Use the ``gpg`` or ``gpg2`` tool to manage keys::
-
-    gpg2 --no-default-keyring --keyring=.gnupg/pubring.kbx --import key.asc
-
-GPG (sequoia backend)
-^^^^^^^^^^^^^^^^^^^^^
+OpenPGP
+^^^^^^^
 
 Keys are stored as individual ``.asc`` files in each list's ``.pgpkeys/``
 directory. Each file contains one ASCII-armored public key, named by

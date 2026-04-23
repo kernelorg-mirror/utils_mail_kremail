@@ -4,8 +4,15 @@
 #
 # Mailing list related code
 
-from kremail.gpg import KremailGPGException
-from kremail.gpg import gpg_crypt as gnupg_crypt
+import mailbox
+import os
+import re
+from email.utils import formatdate, getaddresses, parseaddr
+
+from flufl.bounce import all_failures
+from ruamel.yaml import YAML
+
+from kremail.config import accounts_config, openpgp_config, smime_config
 from kremail.mail import (
     msg_force_msg_id,
     msg_from_string,
@@ -15,31 +22,9 @@ from kremail.mail import (
     send_mail,
     sender_info,
 )
+from kremail.openpgp import KremailOpenPGPException, openpgp_crypt
 from kremail.smime import KremailSmimeException, smime_crypt
-
-try:
-    from kremail.sequoia import gpg_crypt as sequoia_crypt
-except ImportError:
-    sequoia_crypt = None  # type: ignore[misc]
-from kremail.config import accounts_config, gpg_config, smime_config
 from kremail.tracking import account_tracking
-
-
-def get_pgp_backend(gpgcfg, account, checkkey=True):
-    '''Factory for PGP backend based on config'''
-    if gpgcfg.pgp_backend == 'sequoia':
-        if sequoia_crypt is None:
-            raise ImportError('pgp_backend is set to sequoia but pysequoia is not installed')
-        return sequoia_crypt(gpgcfg, account, checkkey)
-    return gnupg_crypt(gpgcfg, account, checkkey)
-
-import mailbox
-import os
-import re
-from email.utils import formatdate, getaddresses, parseaddr
-
-from flufl.bounce import all_failures
-from ruamel.yaml import YAML
 
 mustquote = re.compile(r'[][\\()<>@,:;".]')
 escapedquote = re.compile(r'[\\"]')
@@ -67,12 +52,12 @@ class maillist:
                 self.enabled = False
                 return
 
-        self.gpg = None
+        self.openpgp = None
         try:
-            self.gpg = get_pgp_backend(self.config.gpg, self.config.listaccount)
+            self.openpgp = openpgp_crypt(self.config.openpgp, self.config.listaccount)
         except Exception as ex:
             if self.enabled:
-                txt = 'Failed to enable gpg. Disabling list %s' %(listcfg.name)
+                txt = 'Failed to enable openpgp. Disabling list %s' %(listcfg.name)
                 self.logger.log_exception(txt, ex)
             self.enabled = False
             return
@@ -120,7 +105,7 @@ class maillist:
         if self.smime and account.use_smime:
             self.smime.encrypt(msg, account)
         elif not account.use_transport:
-            self.gpg.encrypt(msg, account)
+            self.openpgp.encrypt(msg, account)
         return msg
 
     def send_encrypted_mail(self, msg_plain, account, mfrom, origfrom=None):
@@ -130,9 +115,9 @@ class maillist:
                       self.config.listheaders, self.use_smtp, self.logger,
                       origfrom)
 
-        except (KremailGPGException, KremailSmimeException) as ex:
+        except (KremailOpenPGPException, KremailSmimeException) as ex:
             '''
-            GPG and S/MIME exceptions are not fatal. If they happen
+            OpenPGP and S/MIME exceptions are not fatal. If they happen
             then in most cases the key/cert is not valid. Freeze the
             subscribers account. The log handling will inform the
             administrator about the problem.
@@ -194,7 +179,7 @@ class maillist:
         if self.smime:
            msg_plain = self.smime.decrypt(msg, sinfo)
         if not msg_plain:
-            msg_plain = self.gpg.decrypt(msg, sinfo)
+            msg_plain = self.openpgp.decrypt(msg, sinfo)
         return msg_plain
 
     def disable_subscribers(self, addrs, msgid):
@@ -392,7 +377,7 @@ class maillist:
             if account.use_smime and self.smime:
                 self.smime.check_cert(account)
             elif not account.use_transport:
-                self.gpg.check_key(account)
+                self.openpgp.check_key(account)
 
 class maillist_checker:
     '''
@@ -432,8 +417,8 @@ class maillist_checker:
         if not self.accounts:
             return
 
-        gpgcfg = gpg_config(os.getcwd(), {})
-        gpg = get_pgp_backend(gpgcfg, None, checkkey=False)
+        openpgpcfg = openpgp_config(os.getcwd(), {})
+        openpgp = openpgp_crypt(openpgpcfg, None, checkkey=False)
 
         smimecfg = smime_config(os.getcwd(), {})
         smime = smime_crypt(smimecfg, None, checkkey=False)
@@ -445,6 +430,6 @@ class maillist_checker:
                 if account.use_smime:
                     smime.check_cert(account)
                 elif not account.use_transport:
-                    gpg.check_key(account)
+                    openpgp.check_key(account)
             except Exception as ex:
                 self.logger.log(str(ex) + '\n')

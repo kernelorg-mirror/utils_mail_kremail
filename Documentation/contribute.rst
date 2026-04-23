@@ -18,12 +18,12 @@ Running the tests
 
 kremail uses pytest for testing. To run the test suite::
 
-    pip install .[test,sequoia]
+    pip install .[test]
     pytest tests/
 
 The test suite covers the mail processing utilities, S/MIME operations
-(using the ``cryptography`` library), PGP operations (both the ``gnupg``
-and ``sequoia`` backends), mailing list logic, and configuration parsing.
+(using the ``cryptography`` library), OpenPGP operations (using the
+``pysequoia`` library), mailing list logic, and configuration parsing.
 
 Tests generate real keys and certificates and perform actual
 encryption/decryption round-trips. No mocking of crypto operations.

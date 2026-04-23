@@ -46,15 +46,14 @@ def list_key():
 
 
 @pytest.fixture(scope='module')
-def sequoia_backend(list_key):
-    """Set up a sequoia backend with the list's private key."""
-    from kremail.sequoia import gpg_crypt
+def openpgp_backend(list_key):
+    """Set up an OpenPGP backend with the list's private key."""
+    from kremail.openpgp import openpgp_crypt
 
     class Cfg:
         keydir = '/nonexistent'
         sign = False
         armor = True
-        pgp_backend = 'sequoia'
 
     class Account:
         addr = 'remail-test@kernel.org'
@@ -64,7 +63,7 @@ def sequoia_backend(list_key):
         strict_uid = True
         aliases = []
 
-    gc = gpg_crypt(Cfg(), Account(), checkkey=False)
+    gc = openpgp_crypt(Cfg(), Account(), checkkey=False)
     gc.certs = {list_key.fingerprint: list_key}
     return gc
 
@@ -109,14 +108,14 @@ class TestMessageClassification:
         assert len(signed) > 0
 
 
-# --- Sequoia PGP decryption tests ---
+# --- OpenPGP decryption tests ---
 
-class TestSequoiaDecryptLive:
+class TestOpenPGPDecryptLive:
     def _get_pgp_messages(self, encrypted_messages):
         return [(f, m) for f, m in encrypted_messages
                 if m.get_content_type() == 'multipart/encrypted']
 
-    def test_decrypt_all_pgp_enveloped(self, sequoia_backend,
+    def test_decrypt_all_pgp_enveloped(self, openpgp_backend,
                                         encrypted_messages):
         """Try to decrypt all PGP/MIME enveloped messages."""
         pgp_msgs = self._get_pgp_messages(encrypted_messages)
@@ -128,7 +127,7 @@ class TestSequoiaDecryptLive:
             try:
                 sinfo = sender_info(msg)
                 msg_sanitize_incoming(msg)
-                result = sequoia_backend.decrypt(msg, sinfo)
+                result = openpgp_backend.decrypt(msg, sinfo)
                 assert result is not None
                 succeeded += 1
             except Exception as ex:
@@ -146,7 +145,7 @@ class TestSequoiaDecryptLive:
             f'{len(other_fail)} unexpected failures: {other_fail}'
         )
 
-    def test_decrypt_inline_pgp(self, sequoia_backend, encrypted_messages):
+    def test_decrypt_inline_pgp(self, openpgp_backend, encrypted_messages):
         """Try to decrypt inline PGP text/plain messages."""
         inline_msgs = [(f, m) for f, m in encrypted_messages
                        if m.get_content_type() == 'text/plain']
@@ -159,7 +158,7 @@ class TestSequoiaDecryptLive:
             try:
                 sinfo = sender_info(msg)
                 msg_sanitize_incoming(msg)
-                result = sequoia_backend.decrypt(msg, sinfo)
+                result = openpgp_backend.decrypt(msg, sinfo)
                 assert result is not None
                 # Check if it was actually encrypted (some might be plain)
                 if sinfo.info:
@@ -176,7 +175,7 @@ class TestSequoiaDecryptLive:
 
         assert len(failed) == 0, f'{len(failed)} messages failed'
 
-    def test_passthrough_non_pgp(self, sequoia_backend, encrypted_messages):
+    def test_passthrough_non_pgp(self, openpgp_backend, encrypted_messages):
         """Non-PGP messages should pass through without error."""
         non_pgp = [(f, m) for f, m in encrypted_messages
                    if m.get_content_type() not in (
@@ -189,7 +188,7 @@ class TestSequoiaDecryptLive:
         for fname, msg in non_pgp:
             try:
                 sinfo = sender_info(msg)
-                result = sequoia_backend.decrypt(msg, sinfo)
+                result = openpgp_backend.decrypt(msg, sinfo)
                 assert result is not None
             except Exception as ex:
                 failed.append((fname, str(ex)))
@@ -229,10 +228,10 @@ class TestDecryptedArchive:
         assert len(missing) == 0, f'{len(missing)} messages missing headers'
 
 
-# --- Round-trip test: encrypt with sequoia, decrypt with sequoia ---
+# --- Round-trip test: encrypt with OpenPGP, decrypt with OpenPGP ---
 
-class TestSequoiaRoundTrip:
-    def test_roundtrip_decrypted_messages(self, sequoia_backend,
+class TestOpenPGPRoundTrip:
+    def test_roundtrip_decrypted_messages(self, openpgp_backend,
                                           decrypted_messages, list_key):
         """Take decrypted messages, encrypt them, decrypt them back."""
         # Test a sample to keep it fast
@@ -240,7 +239,7 @@ class TestSequoiaRoundTrip:
         assert len(sample) > 0
 
         from pysequoia import encrypt as sq_encrypt
-        from kremail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_openpgp_payload
 
         succeeded = 0
         failed = []
@@ -256,12 +255,12 @@ class TestSequoiaRoundTrip:
 
                 # Build a new message with the encrypted payload
                 enc_msg = msg_from_string(msg.as_string())
-                msg_set_gpg_payload(enc_msg, enc_data.decode(),
+                msg_set_openpgp_payload(enc_msg, enc_data.decode(),
                                     'remail-test@kernel.org')
 
                 # Decrypt it back
                 sinfo = sender_info(enc_msg)
-                result = sequoia_backend.decrypt(enc_msg, sinfo)
+                result = openpgp_backend.decrypt(enc_msg, sinfo)
                 assert result is not None
 
                 # Verify content survived

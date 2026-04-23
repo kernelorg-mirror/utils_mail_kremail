@@ -18,9 +18,9 @@ from kremail.config import (
     archive_config,
     archive_options,
     smime_config,
-    gpg_config,
+    openpgp_config,
 )
-from kremail.sequoia import gpg_crypt as sequoia_crypt
+from kremail.openpgp import openpgp_crypt
 from kremail.utils import logger
 
 
@@ -34,15 +34,11 @@ class FakeSmimeConfig:
         self.enabled = False
 
 
-class FakeGpgConfig:
+class FakeOpenPGPConfig:
     def __init__(self, keydir):
         self.keydir = keydir
         self.sign = False
         self.armor = True
-        self.pgp_backend = 'sequoia'
-        self.always_trust = True
-        self.gpgbinary = 'gpg'
-        self.home = keydir
 
 
 class FakeArchiveConfig:
@@ -81,7 +77,7 @@ class FakeListAccount:
 
 class FakeListConfig:
     def __init__(self, name, listdir, list_account, admins, subscribers,
-                 gpg_cfg, moderated=False, attach_sender_info=False):
+                 openpgp_cfg, moderated=False, attach_sender_info=False):
         self.name = name
         self.enabled = True
         self.moderated = moderated
@@ -99,7 +95,7 @@ class FakeListConfig:
         self.subscribers = subscribers
 
         self.smime = FakeSmimeConfig()
-        self.gpg = gpg_cfg
+        self.openpgp = openpgp_cfg
 
         self.tracking = FakeTrackingConfig(listdir)
         self.templates = FakeTemplateConfig(listdir)
@@ -163,10 +159,10 @@ def ml_env(tmp_path):
     admins = _make_accounts([admin_account])
     subscribers = _make_accounts([sub1_account, sub2_account])
 
-    gpg_cfg = FakeGpgConfig(keydir)
+    openpgp_cfg = FakeOpenPGPConfig(keydir)
 
     list_cfg = FakeListConfig(
-        'test-list', listdir, list_account, admins, subscribers, gpg_cfg)
+        'test-list', listdir, list_account, admins, subscribers, openpgp_cfg)
 
     log = logger(use_syslog=False, verbose=False)
 
@@ -179,8 +175,8 @@ def ml_env(tmp_path):
     }
 
     # Build gpg backend manually to inject in-memory certs
-    gpg_backend = sequoia_crypt(gpg_cfg, list_account, checkkey=False)
-    gpg_backend.certs = certs
+    openpgp_backend = openpgp_crypt(openpgp_cfg, list_account, checkkey=False)
+    openpgp_backend.certs = certs
 
     # Construct the maillist, bypassing the normal gpg init
     # by disabling the list first, then re-enabling after injection
@@ -188,7 +184,7 @@ def ml_env(tmp_path):
     ml = maillist(list_cfg, log, use_smtp=False)
     list_cfg.enabled = True
     ml.enabled = True
-    ml.gpg = gpg_backend
+    ml.openpgp = openpgp_backend
 
     from kremail.tracking import account_tracking
     ml.tracking = account_tracking(list_cfg.tracking, log)
@@ -427,8 +423,8 @@ class TestDecryptMail:
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
 
-        from kremail.mail import msg_set_gpg_payload
-        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        from kremail.mail import msg_set_openpgp_payload
+        msg_set_openpgp_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
 
         assert msg.get_content_type() == 'multipart/encrypted'
 
@@ -467,11 +463,11 @@ class TestProcessMail:
     def _encrypt_to_list(self, ml_env, msg):
         """Encrypt a message to the list key, simulating incoming mail."""
         from pysequoia import encrypt as sq_encrypt
-        from kremail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_openpgp_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
-        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        msg_set_openpgp_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
         return msg
 
     def test_process_encrypted_mail(self, ml_env, capsys):
@@ -696,11 +692,11 @@ class TestArchiveCornerCases:
 class TestProcessMailDisabledSubs:
     def _encrypt_to_list(self, ml_env, msg):
         from pysequoia import encrypt as sq_encrypt
-        from kremail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_openpgp_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
-        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        msg_set_openpgp_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
         return msg
 
     def test_disabled_subscriber_skipped(self, ml_env, capsys):
@@ -750,11 +746,11 @@ class TestProcessMailDisabledSubs:
 class TestModerationWithEncryption:
     def _encrypt_to_list(self, ml_env, msg):
         from pysequoia import encrypt as sq_encrypt
-        from kremail.mail import msg_set_gpg_payload
+        from kremail.mail import msg_set_openpgp_payload
         list_cert = ml_env['certs'][ml_env['list_account'].fingerprint]
         payload = msg.get_payload()
         enc_data = sq_encrypt(payload.encode(), recipients=[list_cert])
-        msg_set_gpg_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
+        msg_set_openpgp_payload(msg, enc_data.decode(), ml_env['list_account'].addr)
         return msg
 
     def test_moderated_stranger_full_pipeline(self, ml_env, capsys):

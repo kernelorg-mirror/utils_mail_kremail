@@ -223,7 +223,7 @@ def msg_get_payload_as_string(msg):
 
     return payload.as_string()
 
-def msg_set_gpg_payload(msg, encpl, bseed, addpgp=False):
+def msg_set_openpgp_payload(msg, encpl, bseed, addpgp=False):
     # Create the message boundary
     boundary = hashlib.sha1('.'.join(bseed).encode()).hexdigest() + '-' * 3
 
@@ -318,7 +318,7 @@ def msg_sanitize_outlook(msg):
             if tmpmsg.get_content_type() == 'multipart/encrypted':
                 msg_set_payload(msg, tmpmsg)
             else:
-                msg_set_gpg_payload(msg, encpl, 'outlook', addpgp=True)
+                msg_set_openpgp_payload(msg, encpl, 'outlook', addpgp=True)
             return
         except Exception:
             # If one of the above operations fails badly, just ignore it.

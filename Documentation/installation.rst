@@ -37,22 +37,12 @@ kremail requires Python 3.10 or later and depends on the following Python
 packages:
 
   - ``cryptography`` -- S/MIME encryption and decryption
-  - ``python-gnupg`` -- PGP encryption via GnuPG (default PGP backend)
+  - ``pysequoia`` -- OpenPGP encryption and decryption via Sequoia PGP
   - ``flufl.bounce`` -- bounce message detection
   - ``ruamel.yaml`` -- YAML configuration parsing
   - ``pyinotify`` -- inotify-based maildir watching (daemon mode)
 
 These are installed automatically when using pip.
-
-Optional dependencies:
-
-  - ``pysequoia`` -- alternative PGP backend using the Sequoia PGP library.
-    Does not require a ``gpg`` binary on the system. Install with
-    ``pip install .[sequoia]``.
-
-When using the default ``gnupg`` PGP backend, the system also needs:
-
-  - GnuPG (``gpg`` or ``gpg2`` binary)
 
 The system additionally needs:
 

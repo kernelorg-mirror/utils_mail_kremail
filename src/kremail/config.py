@@ -216,32 +216,22 @@ class smime_config:
         print('%*s%-40s: %s' %(indent, '', 'ca_certs', self.ca_certs))
         print('%*s%-40s: %s' %(indent, '', 'list_certs', self.list_certs))
 
-gpg_defaults = {
-    'always_trust'     : True,
+openpgp_defaults = {
     'sign'             : True,
-    'gpgbinary'        : 'gpg',
-    'pgp_backend'      : 'gnupg',
 }
 
-class gpg_config:
+class openpgp_config:
     def __init__(self, listdir, cfgdict):
-        set_defaults(self, gpg_defaults, cfgdict)
+        set_defaults(self, openpgp_defaults, cfgdict)
         self.armor = True
-        self.home = '.gnupg'
-        self.keyring = os.path.join(listdir, '.gnupg', 'pubring.kbx')
-        self.keyring = os.path.normpath(self.keyring)
         self.keydir = os.path.join(listdir, '.pgpkeys')
         self.keydir = os.path.normpath(self.keydir)
 
     def show(self, indent):
-        print('%*sGPG:' % (indent, ''))
+        print('%*sOpenPGP:' % (indent, ''))
         indent += 2
-        show_attrs(self, gpg_defaults, indent)
-        print('%*s%-40s: %s' %(indent, '', 'home', self.home))
-        if self.pgp_backend == 'sequoia':
-            print('%*s%-40s: %s' %(indent, '', 'keydir', self.keydir))
-        else:
-            print('%*s%-40s: %s' %(indent, '', 'keyring', self.keyring))
+        show_attrs(self, openpgp_defaults, indent)
+        print('%*s%-40s: %s' %(indent, '', 'keydir', self.keydir))
 
 class tracking_config:
     def __init__(self, listdir):
@@ -302,7 +292,7 @@ class list_config:
         self.listheaders = build_listheaders(self.listaccount.addr, listid)
 
         self.smime = smime_config(self.listdir, maincfgdict.get('smime'))
-        self.gpg = gpg_config(self.listdir, maincfgdict.get('gpg'))
+        self.openpgp = openpgp_config(self.listdir, maincfgdict.get('gpg'))
 
         self.admins = accounts_config(get_mandatory('admins', cfgdict, base),
                                       base)
@@ -321,7 +311,7 @@ class list_config:
         print('%*sarchive:' %(indent, ''))
         self.archives.show(indent + 2)
         self.smime.show(indent)
-        self.gpg.show(indent)
+        self.openpgp.show(indent)
         print('%*slistaccount:' %(indent, ''))
         self.listaccount.show(indent + 2, all=False)
         self.listaddrs.show(indent)
@@ -347,7 +337,7 @@ class main_config:
         self.lockfile = 'lock'
 
         self.smime = smime_config('.', cfgdict.get('smime'))
-        self.gpg = gpg_config('.', cfgdict.get('gpg'))
+        self.openpgp = openpgp_config('.', cfgdict.get('gpg'))
 
         # Configure the lists
         self.lists = []
@@ -358,7 +348,7 @@ class main_config:
         show_attrs(self, main_defaults, 2)
         print('  %-40s: %s' %('maildir', self.maildir))
         self.smime.show(4)
-        self.gpg.show(4)
+        self.openpgp.show(4)
         print('  lists:')
         for ml in self.lists:
             ml.show(4)

@@ -21,17 +21,13 @@ dependencies = [
     "flufl.bounce >= 3.0",
     "cryptography >= 43.0",
     "pyinotify >= 0.9.6",
-    "python-gnupg >= 0.4.5",
+    "pysequoia >= 0.1.24",
     "ruamel.yaml >= 0.16.5",
 ]
 
 [project.optional-dependencies]
-sequoia = [
-    "pysequoia >= 0.1.24",
-]
 test = [
     "pytest",
-    "pysequoia >= 0.1.24",
 ]
 lint = [
     "ruff",
@@ -61,8 +57,6 @@ select = [
 ignore = [
     "E501",   # line too long (let formatter handle it)
     "UP031",  # percent format -- existing code style
-    "S603",   # subprocess call with shell=False (gnupg uses it)
-    "S607",   # start process with partial path
     "S108",   # probable insecure usage of temp dir
     "S110",   # try-except-pass
     "S112",   # try-except-continue
@@ -90,7 +84,6 @@ disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
 module = [
-    "gnupg.*",
     "pyinotify.*",
     "flufl.*",
     "ruamel.*",
@@ -113,7 +106,7 @@ module = "kremail.mail"
 disable_error_code = ["attr-defined"]
 
 [[tool.mypy.overrides]]
-# maillist uses optional self.gpg/self.smime that can be None
+# maillist uses optional self.openpgp/self.smime that can be None
 module = "kremail.maillist"
 disable_error_code = ["union-attr", "assignment"]
 
