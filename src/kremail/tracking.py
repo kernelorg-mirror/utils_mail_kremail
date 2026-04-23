@@ -30,7 +30,8 @@ class account_tracking:
         self.config = trcfg
         self.yaml = YAML()
         try:
-            self.tracked = self.yaml.load(open(self.config.tracking_file))
+            with open(self.config.tracking_file) as f:
+                self.tracked = self.yaml.load(f)
         except Exception:
             self.tracked = {}
 
@@ -111,7 +112,8 @@ class account_tracking:
 
     def dump_tracker(self):
         try:
-            self.yaml.dump(self.tracked, open(self.config.tracking_file, "w"))
+            with open(self.config.tracking_file, "w") as f:
+                self.yaml.dump(self.tracked, f)
         except Exception as ex:
             txt = "Failed to dump to %s: %s" % (self.config.tracking_file, ex)
             raise KremailTrackerException(txt) from ex

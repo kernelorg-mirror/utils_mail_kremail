@@ -216,7 +216,8 @@ class kremaild:
 
             # Try to read the mail
             try:
-                msg = message_from_binary_file(open(mailfile, "rb"), policy=self.policy)
+                with open(mailfile, "rb") as f:
+                    msg = message_from_binary_file(f, policy=self.policy)
             except Exception:
                 self.move_frozen(mailfile)
                 continue
@@ -246,7 +247,8 @@ class kremaild:
         Configure a mailing list from the list config file
         """
         try:
-            cfgdict = self.yaml.load(open(ml.listcfg))
+            with open(ml.listcfg) as f:
+                cfgdict = self.yaml.load(f)
         except Exception as ex:
             txt = "Failed to load list configfile %s" % ml.listcfg
             self.logger.log_exception(txt, ex)
@@ -264,7 +266,7 @@ class kremaild:
         except KremailConfigException as ex:
             txt = "list %s disabled. Waiting for reconfiguration" % ml.name
             self.logger.log_exception(txt, ex)
-            self.log_warn(txt)
+            self.logger.log_warn(txt)
             ml.enabled = False
 
     def read_config(self):
@@ -272,7 +274,8 @@ class kremaild:
         Read the main configuration file and analyze it.
         """
         try:
-            cfgdict = self.yaml.load(open(self.cfgfile))
+            with open(self.cfgfile) as f:
+                cfgdict = self.yaml.load(f)
         except Exception as ex:
             txt = "Failed to load configfile %s." % self.cfgfile
             self.logger.log_exception(txt, ex)
@@ -298,13 +301,13 @@ class kremaild:
             return
 
         # Read the mailing list subscribers
-        for l in self.config.lists:
-            self.config_list(l)
+        for lcfg in self.config.lists:
+            self.config_list(lcfg)
 
         # Now set up the real mailing lists
         self.mailinglists = []
-        for l in self.config.lists:
-            ml = maillist(l, self.logger, self.config.use_smtp)
+        for lcfg in self.config.lists:
+            ml = maillist(lcfg, self.logger, self.config.use_smtp)
             self.mailinglists.append(ml)
 
     def show_config(self):
@@ -335,8 +338,11 @@ class kremaild:
         self._should_reload = False
 
         # Prevent concurrent updates from a notification
-        # mechanism or a cronjob.
-        fd = open("lock", "w")
+        # mechanism or a cronjob. The lock file must outlive this
+        # scope and is released when the daemon exits, so we
+        # deliberately hold the raw fd rather than use a context
+        # manager.
+        fd = open("lock", "w")  # noqa: SIM115
         fcntl.flock(fd, fcntl.LOCK_EX)
 
         self.read_config()

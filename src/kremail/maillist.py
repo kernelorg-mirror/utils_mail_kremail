@@ -159,7 +159,8 @@ class maillist:
     def send_welcome_mail(self, account):
         # Read the template and replace the optional $NAME
         # placeholder with the subscribers name
-        txt = open(self.config.templates.welcome).read()
+        with open(self.config.templates.welcome) as f:
+            txt = f.read()
         txt = txt.replace("$NAME", account.name)
         msg = self.prepare_mail_msg(txt)
         self.send_encrypted_mail(msg, account, self.config.listaddrs.post)
@@ -176,6 +177,7 @@ class maillist:
             f = self.config.archives.m_list
         else:
             return
+        mbox: mailbox.Maildir | mailbox.mbox
         if self.config.archives.mdir:
             mbox = mailbox.Maildir(f, create=True)
         else:
@@ -350,7 +352,8 @@ class maillist:
         if not len(self.logger.warnings):
             return
 
-        txt = open(self.config.templates.admin).read()
+        with open(self.config.templates.admin) as f:
+            txt = f.read()
         txt += "\n\n%s" % self.logger.warnings
         msg = self.prepare_mail_msg(txt)
 
@@ -405,7 +408,8 @@ class maillist_checker:
     def __init__(self, configfile, logger):
         self.logger = logger
         try:
-            cfgdict = YAML().load(open(configfile))
+            with open(configfile) as f:
+                cfgdict = YAML().load(f)
         except Exception as ex:
             txt = "Failed to load list configfile %s" % configfile
             logger.log_exception(txt, ex)

@@ -56,17 +56,13 @@ select = [
 ]
 ignore = [
     "E501",   # line too long (let formatter handle it)
-    "UP031",  # percent format -- existing code style
-    "S108",   # probable insecure usage of temp dir
-    "S110",   # try-except-pass
-    "S112",   # try-except-continue
+    "UP031",  # percent format -- existing code style, deferred sweep
+    "S110",   # try-except-pass -- case-by-case, deferred audit
+    "S112",   # try-except-continue -- case-by-case, deferred audit
     "SIM102", # collapsible-if -- readability preference
-    "SIM103", # return-bool-condition-directly
+    "SIM103", # return-bool-condition-directly -- readability preference
     "SIM108", # ternary -- readability preference
     "SIM110", # reimplemented-builtin -- readability preference
-    "SIM115", # open-file-with-context-handler -- existing code style
-    "E741",   # ambiguous variable name -- existing code style
-    "E402",   # module-import-not-at-top -- existing code structure
     "S324",   # insecure hash -- sha1 used for MIME boundary, not crypto
 ]
 
@@ -138,7 +134,7 @@ disable_error_code = ["attr-defined"]
 [[tool.mypy.overrides]]
 # maillist uses optional self.openpgp/self.smime that can be None
 module = "kremail.maillist"
-disable_error_code = ["union-attr", "assignment"]
+disable_error_code = ["union-attr"]
 
 [project.scripts]
 kremail-daemon = "kremail.cmd_daemon:main"

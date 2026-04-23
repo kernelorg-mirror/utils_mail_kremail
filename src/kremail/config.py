@@ -396,8 +396,8 @@ class main_config:
 
         # Configure the lists
         self.lists = []
-        for name, l in cfgdict.get("lists", {}).items():
-            self.lists.append(list_config(name, l, cfgdict))
+        for name, lcfg in cfgdict.get("lists", {}).items():
+            self.lists.append(list_config(name, lcfg, cfgdict))
 
     def show(self):
         show_attrs(self, main_defaults, 2)
