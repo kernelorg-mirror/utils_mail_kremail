@@ -34,9 +34,13 @@ it possible to implement it in a rather short time.
 What it does
 ------------
 
-kremail reads mail from a maildir, decrypts it with the mailing list private
-key and re-encrypts it for every enabled subscriber. The resulting mails are
-delivered to the localhost's SMTP server.
+kremail accepts incoming mail for an encrypted mailing list, decrypts it
+with the list's private key and re-encrypts it for every enabled subscriber.
+The resulting mails are delivered to the localhost's SMTP server.
+
+Incoming mail can either be picked up from a maildir by a long-running
+daemon (``kremail-daemon``) or fed in directly by the MTA on a per-message
+basis (``kremail-pipe``). See :doc:`installation` for the trade-offs.
 
 kremail supports S/MIME and PGP on both ends.
 
@@ -85,12 +89,13 @@ The mailing list software runs on a protected and separated machine behind
 firewalls and access barriers like any other sensitive application.
 
 The mail is retrieved from the public facing machine by any of the existing
-mechanisms, e.g. getmail, fetchmail or any MTA which can deliver mail to a
-maildir. kremail does not implement any transport on the incoming side as
-there are good tools available which can handle the requirements of a
-particular setup.
+mechanisms, e.g. getmail, fetchmail, or any MTA which can either deliver
+mail to a maildir or invoke ``kremail-pipe`` per message. kremail does not
+implement any transport on the incoming side as there are good tools
+available which can handle the requirements of a particular setup.
 
-The list daemon retrieves the mails from the maildir and selects the
-appropriate list via the 'To' header. It then decrypts the incoming mail,
-re-encrypts it for each subscriber and delivers it to the local SMTP server
-which takes care of relaying it to the public facing SMTP server.
+kremail picks up the incoming mail (from the maildir in daemon mode, or
+directly from the MTA in pipe mode), selects the appropriate list via the
+'To' header, decrypts it, re-encrypts it for each subscriber, and delivers
+it to the local SMTP server which takes care of relaying it to the public
+facing SMTP server.
