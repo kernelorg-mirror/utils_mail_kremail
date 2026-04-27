@@ -3,7 +3,7 @@
 .. _kremail_configuration:
 
 kremail configuration guide
-==========================
+===========================
 
 Introduction
 ------------

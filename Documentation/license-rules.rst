@@ -3,7 +3,7 @@
 .. _kremail_licensing_rules:
 
 kremail licensing rules
-======================
+=======================
 
 The kremail project is provided under the terms of the GNU General Public
 License version 2 only (GPL-2.0-only), as provided in LICENSES/GPL-2.0.

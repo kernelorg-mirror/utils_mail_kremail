@@ -3,7 +3,7 @@
 .. _kremail-daemon_config_man:
 
 kremail-daemon.config manual page
-================================
+=================================
 
 Synopsis
 --------

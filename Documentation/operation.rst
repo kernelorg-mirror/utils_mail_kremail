@@ -3,7 +3,7 @@
 .. _kremail_operation:
 
 kremail operation related information
-====================================
+=====================================
 
 Mails to list administrators
 ----------------------------

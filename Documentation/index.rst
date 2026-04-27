@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: GPL-2.0
 
 kremail documentation
-====================
+=====================
 
 kremail is an encrypted mailing list processor. It receives encrypted
 email (GPG or S/MIME), decrypts it with the list's private key, and
