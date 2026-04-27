@@ -95,6 +95,18 @@ class account_config:
         self.name = get_mandatory("name", cfgdict, base)
         set_defaults(self, account_defaults, cfgdict)
 
+        # Normalise the OpenPGP fingerprint to lowercase. pysequoia's
+        # Cert.fingerprint is lowercase, so the cert dict in
+        # openpgp_crypt is keyed lowercase; configs traditionally
+        # write fingerprints uppercase (matches gpg --with-colons and
+        # keyserver output). Without this normalisation, the lookup
+        # certs.get(account.fingerprint) misses every subscriber. Cast
+        # via str() because ruamel.yaml parses all-digit fingerprints
+        # as ints unless they are quoted.
+        fpr = getattr(self, "fingerprint", None)
+        if fpr is not None:
+            self.fingerprint = str(fpr).lower()
+
         # Valdiate transport options to be coherent
         if self.use_smime and self.use_transport:
             txt = "use_smime and use_transport cannot both be set for %s" % addr

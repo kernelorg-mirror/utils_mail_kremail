@@ -6,6 +6,7 @@ import os
 import pytest
 from pysequoia import Cert
 
+from kremail.config import account_config
 from kremail.mail import msg_from_string, sender_info
 from kremail.openpgp import (
     KremailOpenPGPException,
@@ -133,6 +134,61 @@ class TestLoadCerts:
     def test_load_from_nonexistent_dir(self):
         certs = _load_certs_from_dir("/nonexistent/path")
         assert len(certs) == 0
+
+
+# --- Fingerprint case-normalisation tests ---
+
+
+class TestFingerprintCase:
+    """
+    pysequoia's Cert.fingerprint is lowercase; configs traditionally
+    write fingerprints uppercase (matches gpg --with-colons output).
+    account_config must normalise to lowercase so that
+    certs.get(account.fingerprint) hits.
+    """
+
+    def test_uppercase_normalised(self):
+        cert = _generate_cert("Test <t@example.com>")
+        upper = cert.fingerprint.upper()
+        cfg = {"name": "Test", "fingerprint": upper, "enabled": True}
+        acc = account_config(cfg, "t@example.com", "base")
+        assert acc.fingerprint == cert.fingerprint
+        assert acc.fingerprint.islower()
+
+    def test_mixedcase_normalised(self):
+        cfg = {
+            "name": "Test",
+            "fingerprint": "AbCdEf1234567890aBcDeF1234567890ABCDEF12",
+            "enabled": True,
+        }
+        acc = account_config(cfg, "t@example.com", "base")
+        assert acc.fingerprint == "abcdef1234567890abcdef1234567890abcdef12"
+
+    def test_none_fingerprint_preserved(self):
+        cfg = {"name": "Transport User", "use_transport": True, "enabled": True}
+        acc = account_config(cfg, "t@example.com", "base")
+        assert acc.fingerprint is None
+
+    def test_uppercase_fingerprint_lookup_succeeds(self, sequoia_env, tmp_path):
+        """
+        Integration check: a YAML config with an uppercase fingerprint
+        must produce an account whose fingerprint hits the certs dict
+        keyed by pysequoia's lowercase Cert.fingerprint.
+        """
+        sub_cert = sequoia_env["sub_cert"]
+        cfg = {
+            "name": "Test Subscriber",
+            "fingerprint": sub_cert.fingerprint.upper(),
+            "enabled": True,
+        }
+        sub_acc = account_config(cfg, "subscriber@example.com", "base")
+
+        # _make_openpgp_crypt with checkkey=True drives the very lookup
+        # certs.get(account.fingerprint) that used to silently miss.
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"], sub_acc, sequoia_env["certs"], checkkey=True
+        )
+        assert gc.certs[sub_acc.fingerprint] is sub_cert
 
 
 # --- sender_info tests ---
