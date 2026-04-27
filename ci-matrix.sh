@@ -12,12 +12,6 @@ set -eu
 # cache (python-build-standalone), so no system packages or sudo are needed.
 #
 # Override the version list: PYTHONS="3.11 3.14" ./ci-matrix.sh
-#
-# Note: the kremail-daemon entry point depends on pyinotify, which still
-# imports stdlib `asyncore` that was removed in Python 3.12. The import
-# smoke test and pytest suite do not exercise the daemon loop, so they pass
-# across all listed versions; `kremail-daemon` itself needs Python <3.12 at
-# runtime until pyinotify is replaced.
 
 PYTHONS="${PYTHONS:-3.10 3.11 3.12 3.13 3.14}"
 

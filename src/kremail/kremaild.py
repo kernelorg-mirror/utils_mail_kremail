@@ -11,30 +11,11 @@ import sys
 from email import message_from_binary_file, message_from_file
 from email.policy import EmailPolicy
 
-import pyinotify
+from inotify_simple import INotify, flags
 from ruamel.yaml import YAML
 
 from kremail.config import KremailConfigException, main_config
 from kremail.maillist import maillist
-
-
-class EventHandler(pyinotify.ProcessEvent):
-    """
-    inotify event handler which invokes the mailer function
-    to enqueue new mail into the mail process queue
-    """
-
-    def __init__(self, mailer):
-        self.mailer = mailer
-        pass
-
-    def process_IN_CREATE(self, event):
-        self.mailer.queue_newmail(event.pathname)
-        pass
-
-    def process_IN_MOVED_TO(self, event):
-        self.mailer.queue_newmail(event.pathname)
-        pass
 
 
 class kremaild:
@@ -51,6 +32,7 @@ class kremaild:
 
         # Maildir related data
         self.inotifier = None
+        self.watch_dir = None
         self.newmails = []
         self.failedmails = []
 
@@ -67,19 +49,19 @@ class kremaild:
     # Signals
     def term_handler(self, signum, frame):
         """
-        SIGTERM/SIGINT handler. Sets the should stop flag and stops the
-        inotifier which brings the inotify watch out of the wait loop.
+        SIGTERM/SIGINT handler. Sets the should_stop flag; the inotify
+        read loop polls with a bounded timeout and notices it on the
+        next wakeup.
         """
         self._should_stop = True
-        self.stop_inotifier()
 
     def reload_handler(self, signum, frame):
         """
-        SIGTERM handler. Sets the should reload flag and stops the inotifier
-        which brings the inotify watch out of the wait loop.
+        SIGHUP handler. Sets the should_reload flag; the inotify read
+        loop polls with a bounded timeout and notices it on the next
+        wakeup.
         """
         self._should_reload = True
-        self.stop_inotifier()
 
     def siginstall(self):
         self.sigset = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -133,43 +115,38 @@ class kremaild:
     # Inotify related functions
     def install_inotifier(self):
         """
-        Install an async inotifier on maildir/new to avoid polling
+        Install an inotify watch on maildir/new to avoid polling
         the maildir.
         """
-        wm = pyinotify.WatchManager()
-        self.inotifier = pyinotify.AsyncNotifier(wm, EventHandler(self))
+        self.inotifier = INotify()
         ndir = pathlib.Path(self.config.maildir) / "new"
-        wm.add_watch(str(ndir.resolve()), pyinotify.IN_CREATE | pyinotify.IN_MOVED_TO)
+        self.watch_dir = ndir.resolve()
+        self.inotifier.add_watch(str(self.watch_dir), flags.CREATE | flags.MOVED_TO)
 
     def stop_inotifier(self):
         """
-        Stop the inotifier. Called from signal handlers to stop waiting
-        and processing either for termination or reconfiguration.
+        Close the inotifier and release its file descriptor. Called
+        from the run loop on shutdown or before reconfiguration; not
+        called from signal handlers (the bounded read timeout in
+        process_events makes that unnecessary and avoids racing with
+        a syscall in flight).
         """
         if self.inotifier:
-            self.inotifier.stop()
+            self.inotifier.close()
             self.inotifier = None
+            self.watch_dir = None
 
     def process_events(self):
-        try:
-            # Can't disable signals here as this can block
-            if self.inotifier.check_events():
-                self.inotifier.read_events()
-
-            self.inotifier.process_events()
-
-        except AttributeError as ex:
-            # Handle the case gracefully where the inotifier died
-            # There is surely a better way to do that :)
-            txt = "%s" % ex
-            if (
-                txt.find("check_events") > 0
-                or txt.find("read_events") > 0
-                or txt.find("process_events") > 0
-            ):
-                pass
-            else:
-                raise ex
+        """
+        Drain pending inotify events and enqueue any new mail. The
+        read timeout bounds how long we sleep between iterations so
+        signal handlers (which only set should_stop / should_reload)
+        are noticed promptly by the main loop.
+        """
+        if not self.inotifier:
+            return
+        for event in self.inotifier.read(timeout=1000):
+            self.queue_newmail(str(self.watch_dir / event.name))
 
     def move_frozen(self, mailfile):
         try:

@@ -47,7 +47,7 @@ packages:
   - ``pysequoia`` -- OpenPGP encryption and decryption via Sequoia PGP
   - ``flufl.bounce`` -- bounce message detection
   - ``ruamel.yaml`` -- YAML configuration parsing
-  - ``pyinotify`` -- inotify-based maildir watching (daemon mode)
+  - ``inotify_simple`` -- inotify-based maildir watching (daemon mode)
 
 These are installed automatically when using pip.
 
@@ -144,8 +144,8 @@ The contract is small:
   - It exits with a status code (see :doc:`man1/kremail-pipe`) which the
     caller can use to decide what to do with the input on failure.
 
-``pyinotify`` is not used in this mode, and no mail retrieval agent is
-required because the MTA hands the message to kremail directly.
+``inotify_simple`` is not used in this mode, and no mail retrieval agent
+is required because the MTA hands the message to kremail directly.
 
 
 MTA configuration
