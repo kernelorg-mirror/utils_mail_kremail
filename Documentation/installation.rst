@@ -21,9 +21,18 @@ tool shipped with the source tree::
     tools/remail-config-migrate.py /path/to/remail-config /path/to/kremail-config
 
 This copies the remail config tree to a new location and rewrites YAML
-files to the kremail schema. Key material is not migrated; the tool
-prints instructions for exporting keys from the legacy GnuPG keyring
-into the ``.pgpkeys/`` layout that kremail expects.
+files to the kremail schema. Key material is not migrated by
+``remail-config-migrate.py``; for each list directory in the result,
+run::
+
+    tools/remail-keyring-migrate.py /path/to/kremail-config/lists/<listname>
+
+That converts the legacy ``.gnupg/pubring.kbx`` keyring into kremail's
+per-fingerprint ``.pgpkeys/<FPR>.asc`` layout and renames the original
+``.gnupg`` directory to ``.legacy-gnupg`` so the daemon cannot
+accidentally pick up the old keyring. The list's own secret key, if
+this directory was the source of truth, must be appended to the
+matching ``.pgpkeys/<FPR>.asc`` by hand.
 
 
 Protecting the system
