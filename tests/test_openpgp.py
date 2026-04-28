@@ -46,8 +46,10 @@ def _make_openpgp_crypt(cfg, account, certs, checkkey=True):
 
 
 class FakeOpenPGPConfig:
-    def __init__(self, keydir, sign=True):
+    def __init__(self, keydir, sign=True, private_keydir=None):
         self.keydir = keydir
+        # Default to a non-existent path so _load_certs_from_dir is a no-op.
+        self.private_keydir = private_keydir or os.path.join(keydir, "_no_private")
         self.sign = sign
         self.armor = True
 
@@ -134,6 +136,27 @@ class TestLoadCerts:
     def test_load_from_nonexistent_dir(self):
         certs = _load_certs_from_dir("/nonexistent/path")
         assert len(certs) == 0
+
+    def test_openpgp_crypt_loads_private_keydir(self, tmp_path):
+        """
+        openpgp_crypt loads certs from both the per-list keydir and the
+        base private_keydir, so a list's secret-bearing .asc kept out of
+        the per-list git checkout still ends up in self.certs.
+        """
+        keydir = str(tmp_path / "pgpkeys")
+        private_keydir = str(tmp_path / "private_pgpkeys")
+        os.makedirs(keydir)
+        os.makedirs(private_keydir)
+
+        sub_cert = _generate_cert("Sub <sub@example.com>")
+        list_cert = _generate_cert("List <list@example.com>")
+        _write_cert_public(keydir, sub_cert)
+        _write_cert_public(private_keydir, list_cert)
+
+        cfg = FakeOpenPGPConfig(keydir, private_keydir=private_keydir)
+        gc = openpgp_crypt(cfg, account=None, checkkey=False)
+        assert sub_cert.fingerprint in gc.certs
+        assert list_cert.fingerprint in gc.certs
 
 
 # --- Fingerprint case-normalisation tests ---

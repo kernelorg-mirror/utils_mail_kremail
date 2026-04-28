@@ -179,10 +179,12 @@ def main():
 
     print()
     print("NOTE: only public keys were exported. If this directory held the")
-    print("list's own secret key, append it to its .pgpkeys/<FPR>.asc, e.g.:")
+    print("list's own secret key, write it to the BASE config's .pgpkeys/")
+    print("(not this per-list .pgpkeys/, which is shared with list admins),")
+    print("e.g.:")
     print()
     print("    gpg --homedir=%s --export-secret-keys --armor \\" % legacy)
-    print("        <list-fingerprint> >> %s/<list-fingerprint>.asc" % keydir)
+    print("        <list-fingerprint> > <base>/.pgpkeys/<list-fingerprint>.asc")
 
     return 0
 

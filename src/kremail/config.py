@@ -282,14 +282,21 @@ class openpgp_config:
     def __init__(self, listdir, cfgdict):
         check_legacy_remail_keys(cfgdict, "openpgp block")
         set_defaults(self, openpgp_defaults, cfgdict)
-        self.keydir = os.path.join(listdir, ".pgpkeys")
-        self.keydir = os.path.normpath(self.keydir)
+        # Public OpenPGP keys (subscribers and the list's own pubkey).
+        # Lives in the per-list config directory, which is normally a
+        # git checkout shared with the list admin team.
+        self.keydir = os.path.normpath(os.path.join(listdir, ".pgpkeys"))
+        # Private OpenPGP keys (one .asc per list, bearing secret
+        # material). Lives at the base config directory so secret keys
+        # stay out of any per-list git checkout.
+        self.private_keydir = ".pgpkeys"
 
     def show(self, indent):
         print("%*sOpenPGP:" % (indent, ""))
         indent += 2
         show_attrs(self, openpgp_defaults, indent)
         print("%*s%-40s: %s" % (indent, "", "keydir", self.keydir))
+        print("%*s%-40s: %s" % (indent, "", "private_keydir", self.private_keydir))
 
 
 class tracking_config:

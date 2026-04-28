@@ -93,9 +93,14 @@ The base directory contains:
     .. warning:: It contains the private S/MIME keys of the lists.
 
   - The OpenPGP key directory (.pgpkeys). Keys are stored as individual
-    ASCII-armored .asc files named by fingerprint.
+    ASCII-armored .asc files named by fingerprint. Each file contains
+    the transferable secret key for one list.
 
     .. warning:: It contains the private OpenPGP keys of the lists.
+
+    Private keys live at the base level so they stay out of the per-list
+    git checkout under ``lists/<name>/`` which is normally shared with
+    the list admin team.
 
   - The maildir directory to which the incoming mail gets delivered by a
     MTA or MRA.

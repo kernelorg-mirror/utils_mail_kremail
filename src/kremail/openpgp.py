@@ -77,7 +77,13 @@ class openpgp_crypt:
     def __init__(self, cfg, account, checkkey=True):
         self.config = cfg
         self.account = account
+        # Public certs come from the per-list keydir (in the list's git
+        # checkout); secret-bearing certs come from private_keydir at the
+        # base config dir. Loading public first and then private means
+        # the secret-bearing copy of the list's own cert wins over the
+        # public-only copy that may also live in the per-list dir.
         self.certs = _load_certs_from_dir(self.config.keydir)
+        self.certs.update(_load_certs_from_dir(self.config.private_keydir))
 
         if not checkkey:
             return

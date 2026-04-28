@@ -30,6 +30,8 @@ class FakeSmimeConfig:
 class FakeOpenPGPConfig:
     def __init__(self, keydir):
         self.keydir = keydir
+        # Non-existent path so _load_certs_from_dir is a no-op.
+        self.private_keydir = os.path.join(keydir, "_no_private")
         self.sign = False
         self.armor = True
 

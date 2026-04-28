@@ -28,11 +28,13 @@ run::
     tools/remail-keyring-migrate.py /path/to/kremail-config/lists/<listname>
 
 That converts the legacy ``.gnupg/pubring.kbx`` keyring into kremail's
-per-fingerprint ``.pgpkeys/<FPR>.asc`` layout and renames the original
-``.gnupg`` directory to ``.legacy-gnupg`` so the daemon cannot
-accidentally pick up the old keyring. The list's own secret key, if
-this directory was the source of truth, must be appended to the
-matching ``.pgpkeys/<FPR>.asc`` by hand.
+per-fingerprint ``.pgpkeys/<FPR>.asc`` layout under each list directory
+and renames the original ``.gnupg`` directory to ``.legacy-gnupg`` so
+the daemon cannot accidentally pick up the old keyring. The list's own
+secret key, if this directory was the source of truth, must be exported
+into the *base* configuration's ``.pgpkeys/<FPR>.asc`` by hand --- not
+into the per-list ``.pgpkeys/`` (which is shared with the list admin
+team via git).
 
 
 Protecting the system

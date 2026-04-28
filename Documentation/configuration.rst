@@ -77,14 +77,26 @@ Key storage format
 OpenPGP
 ^^^^^^^
 
-Keys are stored as individual ``.asc`` files in each list's ``.pgpkeys/``
-directory. Each file contains one ASCII-armored public key, named by
-the key's fingerprint::
+Public keys (subscribers and the list's own pubkey) are stored as
+individual ``.asc`` files in each list's ``.pgpkeys/`` directory. Each
+file contains one ASCII-armored public key, named by the key's
+fingerprint::
+
+    lists/<list>/.pgpkeys/ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
+
+The list's own *private* key is stored in the base configuration
+directory's ``.pgpkeys/`` directory, again named by fingerprint::
 
     .pgpkeys/ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
 
-The list's own private key must also be stored in this directory for
-decryption to work.
+Keeping private keys at the base level keeps them out of the per-list
+git checkout, which is normally shared with the list admin team.
+
+The base ``.pgpkeys/`` ``.asc`` file should contain a transferable
+secret key (i.e. ``gpg --export-secret-keys --armor`` output, or the
+equivalent from any other OpenPGP implementation): the secret key
+packets together with the public key components. This is the same
+format as a public ``.asc`` plus the secret material.
 
 S/MIME
 ^^^^^^
