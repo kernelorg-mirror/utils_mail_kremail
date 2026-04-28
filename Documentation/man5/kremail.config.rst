@@ -46,8 +46,8 @@ The configuration directory structure is fixed and looks like this::
   │   ├── admin2@other.domain.crt
   ├── .git
   ├── .pgpkeys
-  │   ├── ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
-  │   └── 1234567890ABCDEF1234567890ABCDEF12345678.asc
+  │   ├── list1@your.domain.asc
+  │   └── list2@your.domain.asc
   ├── lists
   │   ├── list1
   │   │   ├── .certs
@@ -93,14 +93,19 @@ The base directory contains:
     .. warning:: It contains the private S/MIME keys of the lists.
 
   - The OpenPGP key directory (.pgpkeys). Keys are stored as individual
-    ASCII-armored .asc files named by fingerprint. Each file contains
-    the transferable secret key for one list.
+    ASCII-armored .asc files named by the list's address (one file per
+    list, e.g. ``list1@your.domain.asc``). Each file contains the
+    transferable secret key for that list.
 
     .. warning:: It contains the private OpenPGP keys of the lists.
 
     Private keys live at the base level so they stay out of the per-list
     git checkout under ``lists/<name>/`` which is normally shared with
-    the list admin team.
+    the list admin team. The address-based filename here keeps the base
+    ``.pgpkeys/`` and ``.certs/`` directories symmetric --- one
+    secret-bearing file per list, named the same way in both. The
+    per-list public ``.pgpkeys/`` keeps the fingerprint-based naming
+    that makes sense for many subscriber keys.
 
   - The maildir directory to which the incoming mail gets delivered by a
     MTA or MRA.

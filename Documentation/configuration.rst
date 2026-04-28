@@ -85,18 +85,25 @@ fingerprint::
     lists/<list>/.pgpkeys/ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
 
 The list's own *private* key is stored in the base configuration
-directory's ``.pgpkeys/`` directory, again named by fingerprint::
+directory's ``.pgpkeys/`` directory, named by the list's address::
 
-    .pgpkeys/ABCDEF1234567890ABCDEF1234567890ABCDEF12.asc
+    .pgpkeys/list@your.domain.asc
 
 Keeping private keys at the base level keeps them out of the per-list
 git checkout, which is normally shared with the list admin team.
+Naming the file by list address (rather than by fingerprint, as the
+per-list public ``.pgpkeys/`` does) makes the base ``.pgpkeys/`` and
+``.certs/`` symmetric: each holds exactly one secret-bearing file per
+list, named by the list's own address.
 
 The base ``.pgpkeys/`` ``.asc`` file should contain a transferable
 secret key (i.e. ``gpg --export-secret-keys --armor`` output, or the
 equivalent from any other OpenPGP implementation): the secret key
 packets together with the public key components. This is the same
-format as a public ``.asc`` plus the secret material.
+format as a public ``.asc`` plus the secret material. The filename
+itself is cosmetic --- the loader indexes certificates by the
+fingerprint embedded in the file --- but the address-based convention
+is what kremail expects.
 
 S/MIME
 ^^^^^^

@@ -32,9 +32,9 @@ per-fingerprint ``.pgpkeys/<FPR>.asc`` layout under each list directory
 and renames the original ``.gnupg`` directory to ``.legacy-gnupg`` so
 the daemon cannot accidentally pick up the old keyring. The list's own
 secret key, if this directory was the source of truth, must be exported
-into the *base* configuration's ``.pgpkeys/<FPR>.asc`` by hand --- not
-into the per-list ``.pgpkeys/`` (which is shared with the list admin
-team via git).
+into the *base* configuration's ``.pgpkeys/<list-addr>.asc`` by hand
+--- not into the per-list ``.pgpkeys/`` (which is shared with the list
+admin team via git).
 
 
 Protecting the system

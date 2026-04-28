@@ -13,8 +13,10 @@
 #     reuse the old keyring
 #
 # Does NOT migrate private key material. If this list directory was
-# the source of truth for the list's own keypair, append the secret
-# key to its .pgpkeys/<FPR>.asc file by hand after running this tool.
+# the source of truth for the list's own keypair, export the secret
+# key into the *base* config's .pgpkeys/<list-addr>.asc by hand after
+# running this tool. (Private keys must not live in the per-list
+# .pgpkeys/, which is shared with list admins via git.)
 
 import argparse
 import os
@@ -180,11 +182,11 @@ def main():
     print()
     print("NOTE: only public keys were exported. If this directory held the")
     print("list's own secret key, write it to the BASE config's .pgpkeys/")
-    print("(not this per-list .pgpkeys/, which is shared with list admins),")
-    print("e.g.:")
+    print("(not this per-list .pgpkeys/, which is shared with list admins).")
+    print("The base file is named by the list's address, e.g.:")
     print()
     print("    gpg --homedir=%s --export-secret-keys --armor \\" % legacy)
-    print("        <list-fingerprint> > <base>/.pgpkeys/<list-fingerprint>.asc")
+    print("        <list-fingerprint> > <base>/.pgpkeys/<list-addr>.asc")
 
     return 0
 
