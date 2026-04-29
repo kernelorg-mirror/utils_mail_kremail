@@ -48,8 +48,46 @@ def list_fingerprints(homedir):
     return fprs
 
 
+def _key_listing(homedir, fpr):
+    """Return a human-readable key listing header for fpr.
+
+    Uses --list-options no-show-uid-validity so the output matches the
+    format used by kernel.org's pgpkeys.git (no trust-level brackets on
+    uid lines).  Fingerprint lines are compacted to remove the internal
+    spaces that GnuPG 2.2+ inserts, again matching that reference format.
+    """
+    cmd = [
+        "gpg",
+        "--homedir", homedir,
+        "--list-options", "no-show-uid-validity",
+        "--list-keys",
+        "--fingerprint",
+        "--with-subkey-fingerprints",
+        fpr,
+    ]
+    res = subprocess.run(  # noqa: S603, S607 — gpg on $PATH by design
+        cmd, capture_output=True, text=True, check=True
+    )
+    lines = []
+    for line in res.stdout.splitlines():
+        stripped = line.lstrip()
+        # Fingerprint lines are all hex + spaces after the leading indent.
+        # Compact them to the unspaced 40-char form.
+        if stripped and all(c in "0123456789ABCDEFabcdef " for c in stripped):
+            indent = len(line) - len(stripped)
+            lines.append(" " * indent + stripped.replace(" ", ""))
+        else:
+            lines.append(line)
+    return "\n".join(lines).strip()
+
+
 def export_key(homedir, fpr, dest_path):
-    """Export public key for fpr to dest_path in ASCII-armored form."""
+    """Export public key for fpr to dest_path in pgpkeys.git-style format.
+
+    The file begins with a human-readable key listing (matching the format
+    at https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/), followed
+    by a blank line and the minimal ASCII-armored public key block.
+    """
     cmd = [
         "gpg",
         "--homedir",
@@ -65,7 +103,10 @@ def export_key(homedir, fpr, dest_path):
     )
     if not res.stdout.strip():
         return False
+    header = _key_listing(homedir, fpr)
     with open(dest_path, "wb") as f:
+        f.write(header.encode())
+        f.write(b"\n\n")
         f.write(res.stdout)
     return True
 
