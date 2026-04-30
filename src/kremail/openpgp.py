@@ -57,7 +57,15 @@ class openpgp_sender_info:
 
 
 def _load_certs_from_dir(keydir):
-    """Load all certificates from .asc files in a directory"""
+    """Load all certificates from .asc files in a directory.
+
+    A single .asc file may contain more than one armored block, and an
+    operator may concatenate a transferable secret key with the matching
+    public key in the same file. Cert.split_file then returns two Cert
+    objects sharing the same fingerprint -- one with secret keys and one
+    without. Prefer the secret-bearing copy so that ordering inside the
+    .asc file does not silently disable the account at runtime.
+    """
     certs: dict[str, Cert] = {}
     if not os.path.isdir(keydir):
         return certs
@@ -67,6 +75,9 @@ def _load_certs_from_dir(keydir):
         path = os.path.join(keydir, fname)
         try:
             for cert in Cert.split_file(path):
+                existing = certs.get(cert.fingerprint)
+                if existing is not None and existing.has_secret_keys:
+                    continue
                 certs[cert.fingerprint] = cert
         except Exception:
             continue

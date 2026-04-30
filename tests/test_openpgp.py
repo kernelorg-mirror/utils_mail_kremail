@@ -137,6 +137,45 @@ class TestLoadCerts:
         certs = _load_certs_from_dir("/nonexistent/path")
         assert len(certs) == 0
 
+    def test_load_concatenated_private_then_public(self, tmp_path):
+        """
+        A single .asc file may concatenate the transferable secret key
+        followed by the matching public key. Cert.split_file then yields
+        two Cert objects sharing the same fingerprint -- the first with
+        secret keys, the second without. _load_certs_from_dir must keep
+        the secret-bearing copy regardless of order, otherwise the list
+        silently fails at runtime with "No private key found".
+        """
+        keydir = str(tmp_path / "pgpkeys")
+        os.makedirs(keydir)
+        cert = _generate_cert("Concat <concat@example.com>")
+        path = os.path.join(keydir, cert.fingerprint + ".asc")
+        with open(path, "w") as f:
+            f.write(str(cert.secrets))
+            f.write(str(cert))
+
+        certs = _load_certs_from_dir(keydir)
+        assert cert.fingerprint in certs
+        assert certs[cert.fingerprint].has_secret_keys
+
+    def test_load_concatenated_public_then_private(self, tmp_path):
+        """
+        Same as above with the blocks reversed. The previous last-wins
+        behaviour happened to work for this ordering, but the fix should
+        still keep the secret-bearing copy without depending on luck.
+        """
+        keydir = str(tmp_path / "pgpkeys")
+        os.makedirs(keydir)
+        cert = _generate_cert("Concat <concat@example.com>")
+        path = os.path.join(keydir, cert.fingerprint + ".asc")
+        with open(path, "w") as f:
+            f.write(str(cert))
+            f.write(str(cert.secrets))
+
+        certs = _load_certs_from_dir(keydir)
+        assert cert.fingerprint in certs
+        assert certs[cert.fingerprint].has_secret_keys
+
     def test_openpgp_crypt_loads_private_keydir(self, tmp_path):
         """
         openpgp_crypt loads certs from both the per-list keydir and the
