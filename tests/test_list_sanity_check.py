@@ -9,6 +9,8 @@ shape we expect to see in the wild.
 
 import datetime
 import importlib.util
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -447,6 +449,143 @@ subscribers:
         # OK line suppressed, FAIL line still shown.
         assert "iris@example.com" not in out.out
         assert "[FAIL] joe@example.com" in out.out
+
+
+@pytest.fixture
+def gpg_keyring_with_demo_key(tmp_path):
+    """Set up a temp GNUPGHOME with one usable key.
+
+    Returns (uppercase_fingerprint, gnupghome_path). Skipped on hosts
+    without gpg(1) -- the rest of the file still runs. The key uses
+    modern hash algorithms (no --cert-digest-algo override) so the
+    auto-imported cert passes the sanity check end-to-end.
+    """
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        pytest.skip("gpg not available")
+    gnupghome = tmp_path / "gnupghome"
+    gnupghome.mkdir(mode=0o700)
+    env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
+    subprocess.run(  # noqa: S603
+        [
+            gpg,
+            "--batch",
+            "--pinentry-mode",
+            "loopback",
+            "--passphrase",
+            "",
+            "--quick-generate-key",
+            "Demo <demo@example.com>",
+            "default",
+            "default",
+            "2y",
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    res = subprocess.run(  # noqa: S603
+        [gpg, "--with-colons", "--list-keys", "demo@example.com"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    fpr = None
+    for line in res.stdout.splitlines():
+        if line.startswith("fpr:"):
+            fpr = line.split(":")[9]
+            break
+    assert fpr is not None
+    return fpr, gnupghome
+
+
+class TestAutoImport:
+    """End-to-end --import-from-keyring tests against a real gpg keyring.
+
+    The auto-import path is the one place where this script writes to
+    the working tree, so it's worth covering with real gpg invocations
+    rather than mocking subprocess. monkeypatch.setenv("GNUPGHOME") is
+    inherited by the script's gpg subprocess, so the test's keyring
+    is what gets queried.
+    """
+
+    def _make_listdir(self, tmp_path, addr, fpr):
+        listdir = tmp_path / "mylist"
+        listdir.mkdir()
+        (listdir / "list.yaml").write_text(
+            f"""
+subscribers:
+ {addr}:
+  name: Demo
+  enabled: True
+  fingerprint: '{fpr}'
+"""
+        )
+        return listdir
+
+    def test_auto_imports_when_key_in_keyring(
+        self, gpg_keyring_with_demo_key, tmp_path, monkeypatch, capsys
+    ):
+        fpr, gnupghome = gpg_keyring_with_demo_key
+        monkeypatch.setenv("GNUPGHOME", str(gnupghome))
+        listdir = self._make_listdir(tmp_path, "demo@example.com", fpr)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--import-from-keyring",
+            str(listdir),
+            expect_exit=0,
+        )
+        # File got written to the conventional location.
+        keypath = listdir / ".pgpkeys" / ("%s.asc" % fpr)
+        assert keypath.is_file()
+        # Subscriber check now passes, with the auto-import annotation.
+        assert "[ OK ] demo@example.com" in out.out
+        assert "(auto-imported)" in out.out
+        # Footer reminds the admin to git add.
+        assert "Auto-imported keys" in out.out
+        assert "git add" in out.out
+
+    def test_no_auto_import_without_flag(
+        self, gpg_keyring_with_demo_key, tmp_path, monkeypatch, capsys
+    ):
+        # Sanity: the existing FAIL behavior is preserved when the
+        # admin doesn't pass --import-from-keyring. The script must
+        # not silently start writing files just because gpg has the
+        # key.
+        fpr, gnupghome = gpg_keyring_with_demo_key
+        monkeypatch.setenv("GNUPGHOME", str(gnupghome))
+        listdir = self._make_listdir(tmp_path, "demo@example.com", fpr)
+        out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
+        assert "[FAIL] demo@example.com" in out.out
+        assert "(auto-imported)" not in out.out
+        assert "Auto-imported keys" not in out.out
+        # No .pgpkeys/ should have been created.
+        keydir = listdir / ".pgpkeys"
+        assert not keydir.exists() or list(keydir.iterdir()) == []
+
+    def test_unknown_fingerprint_not_imported(
+        self, gpg_keyring_with_demo_key, tmp_path, monkeypatch, capsys
+    ):
+        # A fingerprint that isn't in the keyring is a no-op for the
+        # importer. The subscriber still FAILs, no .asc file appears,
+        # and the footer is suppressed since nothing was written.
+        _, gnupghome = gpg_keyring_with_demo_key
+        monkeypatch.setenv("GNUPGHOME", str(gnupghome))
+        bogus = "0000111122223333444455556666777788889999"
+        listdir = self._make_listdir(tmp_path, "ghost@example.com", bogus)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--import-from-keyring",
+            str(listdir),
+            expect_exit=1,
+        )
+        assert "[FAIL] ghost@example.com" in out.out
+        assert "Auto-imported keys" not in out.out
+        keydir = listdir / ".pgpkeys"
+        assert not keydir.exists() or list(keydir.iterdir()) == []
 
 
 class TestSummary:

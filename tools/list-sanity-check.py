@@ -25,6 +25,8 @@
 import argparse
 import datetime
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -211,6 +213,81 @@ def _load_pgp_certs(keydir):
     return certs
 
 
+def _export_from_keyring(gpg, fpr):
+    """Export <fpr> as ASCII-armored from the operator's gpg keyring.
+
+    Returns the armored bytes on success, or None if the key isn't on
+    the keyring -- gpg returns rc 0 with empty stdout in that case
+    and prints 'WARNING: nothing exported' to stderr, which we ignore.
+    """
+    res = subprocess.run(  # noqa: S603 -- gpg path is shutil.which-validated
+        [gpg, "--export", "--armor", fpr],
+        capture_output=True,
+        check=False,
+    )
+    return res.stdout if res.stdout.strip() else None
+
+
+def _auto_import_missing(subs, certs, keydir):
+    """Backfill missing .pgpkeys/<fpr>.asc from the local gpg keyring.
+
+    For every OpenPGP subscriber whose configured fingerprint has no
+    matching cert in keydir, ask gpg to export it. On success, write
+    the ASCII-armored key to keydir/<UPPER_FPR>.asc and add it to the
+    in-memory certs dict so the per-subscriber check sees it.
+
+    Returns {lower_fpr: (path, addr)} for everything actually written.
+    Validates the export contains the expected fingerprint before
+    keeping the file -- a misconfigured keyring shouldn't be able to
+    plant a cert under the wrong fingerprint.
+    """
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        print("note: gpg not in PATH; --import-from-keyring is a no-op")
+        return {}
+
+    imported = {}
+    for addr in sorted(subs):
+        sub = subs[addr]
+        if _classify(sub) != "OpenPGP":
+            continue
+        if not sub.fingerprint or sub.fingerprint in certs:
+            continue
+        armored = _export_from_keyring(gpg, sub.fingerprint)
+        if armored is None:
+            continue
+        keydir.mkdir(parents=True, exist_ok=True)
+        path = keydir / ("%s.asc" % sub.fingerprint.upper())
+        try:
+            path.write_bytes(armored)
+        except OSError as ex:
+            print("note: could not write %s: %s" % (path, ex))
+            continue
+        try:
+            cert = next(
+                (
+                    c
+                    for c in Cert.split_file(str(path))
+                    if c.fingerprint == sub.fingerprint
+                ),
+                None,
+            )
+        except Exception as ex:
+            print("note: exported %s isn't loadable: %s" % (path, ex))
+            path.unlink(missing_ok=True)
+            continue
+        if cert is None:
+            print(
+                "note: gpg --export %s didn't yield a cert with that "
+                "fingerprint; not writing %s" % (sub.fingerprint, path)
+            )
+            path.unlink(missing_ok=True)
+            continue
+        certs[sub.fingerprint] = cert
+        imported[sub.fingerprint] = (path, sub.addr)
+    return imported
+
+
 def _check_openpgp(sub, certs):
     """Run the OpenPGP-side check for one subscriber.
 
@@ -361,8 +438,13 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Run this from a list checkout, or pass the directory as an\n"
-            "argument. The tool only inspects local files (list.yaml,\n"
+            "argument. The tool inspects local files (list.yaml,\n"
             ".pgpkeys/, .certs/) and never contacts a network.\n"
+            "\n"
+            "With --import-from-keyring, the tool will additionally write\n"
+            "missing .pgpkeys/<FPR>.asc files by exporting matching keys\n"
+            "from your local gpg keyring -- the one exception to the\n"
+            "read-only contract.\n"
             "\n"
             "Requires PyYAML and pysequoia; cryptography is loaded only\n"
             "when at least one subscriber is configured for S/MIME."
@@ -380,6 +462,14 @@ def main():
         action="store_true",
         help="Only print non-OK subscribers and the final summary.",
     )
+    parser.add_argument(
+        "--import-from-keyring",
+        action="store_true",
+        help="If a subscriber's .pgpkeys/<FPR>.asc is missing but the "
+        "matching key is in your local gpg keyring, gpg --export --armor "
+        "it into .pgpkeys/. The script normally only reads files; this "
+        "flag is the one exception.",
+    )
     args = parser.parse_args()
 
     listdir = Path(args.listdir).resolve()
@@ -394,9 +484,14 @@ def main():
     certs = _load_pgp_certs(keydir)
     crts = sorted(certdir.glob("*.crt")) if certdir.is_dir() else []
 
+    imported = {}
+    if args.import_from_keyring:
+        imported = _auto_import_missing(subs, certs, keydir)
+
     print("Checking %s" % listdir)
     print("  list.yaml:         OK (%d subscribers configured)" % len(subs))
-    print("  .pgpkeys/ certs:   %d loaded" % len(certs))
+    extra = " (%d auto-imported)" % len(imported) if imported else ""
+    print("  .pgpkeys/ certs:   %d loaded%s" % (len(certs), extra))
     print("  .certs/ files:     %d" % len(crts))
     print()
 
@@ -405,6 +500,8 @@ def main():
     for addr in sorted(subs):
         sub = subs[addr]
         tag, detail = _check_subscriber(sub, certs, certdir)
+        if sub.fingerprint and sub.fingerprint in imported and tag == TAG_OK:
+            detail = "%s (auto-imported)" % detail
         if tag == TAG_OK:
             n_ok += 1
             if not args.quiet:
@@ -419,6 +516,16 @@ def main():
         else:
             n_fail += 1
             print("%s %-40s %s" % (tag, addr, detail))
+
+    if imported:
+        print()
+        print("Auto-imported keys (please `git add` and commit):")
+        for _fpr, (path, addr) in sorted(imported.items()):
+            try:
+                rel = path.relative_to(listdir)
+            except ValueError:
+                rel = path
+            print("  %s  (%s)" % (rel, addr))
 
     print()
     print(
