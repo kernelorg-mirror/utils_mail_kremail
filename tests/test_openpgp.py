@@ -374,6 +374,103 @@ class TestCheckKey:
         assert "strict_uid is off" in captured.out
 
 
+class _PolicyFilteredCert:
+    """
+    Wraps a real Cert but reports an empty user_ids list, mimicking a
+    cert whose UID-binding signatures all fail sequoia's StandardPolicy
+    (the SHA-1 self-signature case from legacy GnuPG keys). bytes()
+    still returns the underlying cert's serialised form so the
+    packet-level fallback can recover the UIDs.
+    """
+
+    def __init__(self, real, user_ids=()):
+        self._real = real
+        self.fingerprint = real.fingerprint
+        self.expiration = real.expiration
+        self.user_ids = list(user_ids)
+
+    def __bytes__(self):
+        return bytes(self._real)
+
+
+class TestCheckKeyWeakUidBinding:
+    """
+    Sequoia's StandardPolicy filters UIDs whose only binding signature
+    uses a weak hash (typically SHA-1). For kremail's address-match
+    check this is too strict -- the trust anchor is the configured
+    fingerprint, and the UID match is just a config sanity guard.
+    Falling back to the raw packet view lets legacy GnuPG keys with
+    SHA-1 self-signatures keep working.
+    """
+
+    def test_weakly_bound_uid_accepted(self, sequoia_env, capsys):
+        # Cert physically carries the address but cert.user_ids is
+        # empty (mimicking policy filtering). _check_key_addr should
+        # find the address via the packet-level fallback and emit a
+        # rebind hint to stdout instead of raising.
+        real = _generate_cert("Legacy <legacy@example.com>")
+        weak = _PolicyFilteredCert(real, user_ids=[])
+
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"],
+            sequoia_env["list_account"],
+            sequoia_env["certs"],
+            checkkey=False,
+        )
+        gc._check_key_addr(weak, "legacy@example.com", strict=True)
+
+        captured = capsys.readouterr()
+        assert "weak binding signature" in captured.out
+        assert "rebind" in captured.out.lower()
+
+    def test_weakly_bound_wrong_address_still_fails(self, sequoia_env):
+        # Fallback must not become a rubber stamp -- if the address
+        # isn't in the packet-level UIDs either, we still raise.
+        real = _generate_cert("Legacy <legacy@example.com>")
+        weak = _PolicyFilteredCert(real, user_ids=[])
+
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"],
+            sequoia_env["list_account"],
+            sequoia_env["certs"],
+            checkkey=False,
+        )
+        with pytest.raises(KremailOpenPGPKeyException, match="not in OpenPGP key"):
+            gc._check_key_addr(weak, "stranger@example.com", strict=True)
+
+    def test_weakly_bound_failure_message_lists_legacy_uids(self, sequoia_env):
+        # When falling all the way through to the failure path, the
+        # error message should mention the weakly-bound UIDs so the
+        # operator can see what's actually on the cert.
+        real = _generate_cert("Legacy <legacy@example.com>")
+        weak = _PolicyFilteredCert(real, user_ids=[])
+
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"],
+            sequoia_env["list_account"],
+            sequoia_env["certs"],
+            checkkey=False,
+        )
+        with pytest.raises(KremailOpenPGPKeyException) as exc:
+            gc._check_key_addr(weak, "stranger@example.com", strict=True)
+        assert "weakly-bound" in str(exc.value)
+        assert "legacy@example.com" in str(exc.value)
+
+    def test_policy_validated_uid_skips_fallback(self, sequoia_env, capsys):
+        # When the address is matched in cert.user_ids the function
+        # returns without ever invoking the packet-level fallback, so
+        # there's no rebind hint printed.
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"],
+            sequoia_env["list_account"],
+            sequoia_env["certs"],
+            checkkey=False,
+        )
+        gc.check_key(sequoia_env["sub_account"])
+        captured = capsys.readouterr()
+        assert "weak binding signature" not in captured.out
+
+
 # --- Encrypt/decrypt round-trip tests ---
 
 

@@ -7,6 +7,7 @@
 import os
 
 from pysequoia import ArmorKind, Cert, armor, decrypt, encrypt
+from pysequoia import packet as pgp_packet
 
 from kremail.mail import (
     get_raw_email_addr,
@@ -54,6 +55,37 @@ class openpgp_sender_info:
             except Exception:
                 pass
         return None, None, None, None
+
+
+def _all_user_ids(cert):
+    """Return every UID string physically present on the cert.
+
+    cert.user_ids is filtered by sequoia's StandardPolicy: a UID whose
+    only binding signature uses a hash algorithm sequoia considers
+    weak (notably SHA-1, which dominates self-signatures from the
+    pre-2018 GnuPG era) is invisible at the high-level API even when
+    the UID packet is right there in the cert.
+
+    For kremail's address-matching check that filtering is too strict.
+    The trust anchor for a subscriber's cert is the configured
+    fingerprint, not the UID-binding signature, and matching the
+    operator-declared subscriber address against the cert's UID list
+    is purely a typo/mis-config guard. So we expose every UID, valid
+    binding or not, by reparsing the cert at the packet level.
+
+    Returns a list of UID strings. If the cert can't be re-parsed for
+    any reason, returns an empty list -- the caller will fall back to
+    its existing failure message instead of crashing.
+    """
+    try:
+        pile = pgp_packet.PacketPile.from_bytes(bytes(cert))
+    except Exception:
+        return []
+    return [
+        p.user_id
+        for p in pile
+        if p.tag == pgp_packet.Tag.UserID and p.user_id is not None
+    ]
 
 
 def _load_certs_from_dir(keydir):
@@ -106,15 +138,41 @@ class openpgp_crypt:
     def _check_key_addr(self, cert, addr, strict=True):
         maddr = "<%s>" % addr
         maddr = maddr.lower()
+
+        def _addr_matches(uid_str):
+            uid_low = uid_str.lower()
+            if "<" in uid_low:
+                return maddr in uid_low
+            return uid_low == addr.lower()
+
         for uid in cert.user_ids:
-            uid_str = str(uid).lower()
-            if "<" in uid_str:
-                if maddr in uid_str:
-                    return
-            elif uid_str == addr.lower():
+            if _addr_matches(str(uid)):
+                return
+
+        # The address wasn't found in the policy-validated UID list, but
+        # the cert may carry additional UID packets whose binding
+        # signatures sequoia rejects (typically SHA-1 self-signatures on
+        # legacy GnuPG keys). Fall back to the raw packet view: matching
+        # there is enough for a configuration sanity check, since the
+        # actual trust anchor is the configured fingerprint.
+        legacy_uids = [
+            uid
+            for uid in _all_user_ids(cert)
+            if uid not in (str(u) for u in cert.user_ids)
+        ]
+        for uid_str in legacy_uids:
+            if _addr_matches(uid_str):
+                print(
+                    "OpenPGP key %s: address %s matched only via a UID with "
+                    "a weak binding signature (typically SHA-1). Ask the "
+                    "keyholder to rebind their UIDs with a modern hash."
+                    % (cert.fingerprint, addr)
+                )
                 return
 
         uids = " ".join(str(u) for u in cert.user_ids)
+        if legacy_uids:
+            uids += "  (plus weakly-bound: %s)" % " ".join(legacy_uids)
         txt = "Account address/alias %s" % addr
         txt += " not in OpenPGP key %s\nuids:  %s" % (cert.fingerprint, uids)
         if strict:
