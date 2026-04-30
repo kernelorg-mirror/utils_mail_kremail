@@ -76,6 +76,15 @@ TARGET_HASH = "SHA512"
 TAG_OK = "[ OK ]"
 TAG_WEAK = "[WEAK]"
 TAG_NONE = "[????]"
+TAG_SKIP = "[SKIP]"
+
+# Per `gnupg/doc/DETAILS`, field 2 of pub/sub/uid/uat colon records
+# is a validity letter. Any item flagged revoked / expired / invalid
+# is dead from gpg's point of view -- rebinding a revoked subkey
+# would silently fail, and rebinding an expired one with our
+# `--quick-set-expire <existing-expiration>` line would either
+# resurrect it (if we passed '0') or be a no-op. Skip both.
+SKIP_VALIDITIES = {"r": "revoked", "e": "expired", "i": "invalid"}
 
 
 def _die(msg) -> NoReturn:
@@ -227,6 +236,7 @@ def _parse_list_sigs(output):
             uid_idx += 1
             current = {
                 "kind": "uid",
+                "validity": fields[1] if len(fields) > 1 else "",
                 "label": fields[9] if len(fields) > 9 else "?",
                 "gpg_index": uid_idx,
                 "sigs": [],
@@ -236,6 +246,7 @@ def _parse_list_sigs(output):
             uid_idx += 1
             current = {
                 "kind": "user-attr",
+                "validity": fields[1] if len(fields) > 1 else "",
                 "label": "<image attribute>",
                 "gpg_index": uid_idx,
                 "sigs": [],
@@ -246,6 +257,7 @@ def _parse_list_sigs(output):
             expire_raw = fields[6] if len(fields) > 6 else ""
             current = {
                 "kind": "subkey",
+                "validity": fields[1] if len(fields) > 1 else "",
                 "label": "?",
                 "fingerprint": "",
                 "gpg_index": subkey_idx,
@@ -301,6 +313,11 @@ def _hash_label(sig):
     return HASH_NAMES.get(sig["hash_id"], "id=%d" % sig["hash_id"])
 
 
+def _skip_reason(item):
+    """Return 'revoked'/'expired'/'invalid' or None for an item."""
+    return SKIP_VALIDITIES.get(item.get("validity", ""))
+
+
 def _expire_arg(item):
     """Format the existing subkey expiration for `gpg --quick-set-expire`.
 
@@ -318,7 +335,12 @@ def _expire_arg(item):
 
 
 def _print_status(items, primary_keyid):
-    """Print a per-target [ OK ] / [WEAK] / [????] line, return weak items."""
+    """Print a per-target status line; return only actionable weak items.
+
+    Items whose validity says revoked/expired/invalid are tagged
+    [SKIP] and never make it into the weak-lists -- the recipe
+    shouldn't try to rebind dead bindings.
+    """
     weak_uids = []
     weak_subkeys = []
     label_for = {"uid": "UID", "user-attr": "Img", "subkey": "Sub"}
@@ -329,7 +351,12 @@ def _print_status(items, primary_keyid):
         line_label = it["label"]
         if it["kind"] == "subkey":
             line_label = "0x%s" % (it["fingerprint"][-16:] or it["label"])
-        tag = {"strong": TAG_OK, "weak": TAG_WEAK, "none": TAG_NONE}[status]
+        skip = _skip_reason(it)
+        if skip:
+            tag = TAG_SKIP
+            line_label = "%s (%s)" % (line_label, skip)
+        else:
+            tag = {"strong": TAG_OK, "weak": TAG_WEAK, "none": TAG_NONE}[status]
         print(
             "  %s %s #%-2d %-9s  %s"
             % (
@@ -340,7 +367,7 @@ def _print_status(items, primary_keyid):
                 line_label,
             )
         )
-        if status == "weak":
+        if status == "weak" and not skip:
             if it["kind"] == "subkey":
                 weak_subkeys.append(it)
             else:
