@@ -5,37 +5,32 @@
 # Validate a kremail list directory before pushing changes.
 #
 # Run from a list git checkout (or pass the path) to verify:
-#   - list.yaml parses and every account validates against the schema
+#   - list.yaml parses and every subscriber entry is well-formed
 #   - every subscriber's referenced material is present and usable:
 #       OpenPGP: matching cert in .pgpkeys/, address on the cert,
 #                not expired, has a policy-valid encryption subkey
 #       S/MIME:  matching .certs/<addr>.crt, address matches,
 #                within validity window
 #
-# Designed for list admins to run on a workstation. Only needs the
-# kremail Python package installed (or available via PYTHONPATH/uv).
+# Designed for list admins to run on a workstation. Deliberately does
+# NOT depend on the kremail package -- only standard pieces an admin
+# is likely to already have installed:
+#   - PyYAML            (`pip install PyYAML` or distro python3-yaml)
+#   - pysequoia         (`pip install pysequoia`)
+#   - cryptography      (`pip install cryptography`; only loaded when
+#                       at least one subscriber uses S/MIME)
+#
 # Exits 0 when every enabled subscriber checks out, 1 otherwise.
 
 import argparse
-import contextlib
-import io
+import datetime
+import re
 import sys
 from pathlib import Path
 
-from ruamel.yaml import YAML
-
-from kremail.config import (
-    KremailListConfigException,
-    accounts_config,
-    openpgp_config,
-    smime_config,
-)
-from kremail.openpgp import (
-    KremailOpenPGPException,
-    KremailOpenPGPKeyException,
-    openpgp_crypt,
-)
-from kremail.smime import KremailSmimeException, smime_crypt
+import yaml
+from pysequoia import Cert, encrypt
+from pysequoia import packet as pgp_packet
 
 # Status tags chosen so the most common terminals align nicely without
 # any padding logic: every tag is six characters wide.
@@ -44,70 +39,277 @@ TAG_WARN = "[WARN]"
 TAG_FAIL = "[FAIL]"
 TAG_SKIP = "[SKIP]"
 
+# Same regex kremail.mail uses for subscriber addresses; keep them in
+# lockstep so this tool catches exactly what the daemon would refuse.
+RE_EMAIL = re.compile(r"^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$")
 
-def _classify(account):
-    """Return a short label for what kind of account this is.
+
+class SchemaError(Exception):
+    """Raised when list.yaml doesn't match the kremail subscriber schema."""
+
+
+class Subscriber:
+    """A single subscriber entry parsed from list.yaml.
+
+    Mirrors kremail.config.account_config closely enough that the same
+    fields and validation errors surface here. The kremail-side class
+    pulls in the rest of the config plumbing (base config, secrets dir,
+    daemon options) which we don't need for a dry-run check.
+    """
+
+    def __init__(self, addr, cfg):
+        if not RE_EMAIL.match(addr):
+            raise SchemaError("Invalid email address: %s" % addr)
+        if cfg is None:
+            cfg = {}
+
+        name = cfg.get("name")
+        if not name:
+            raise SchemaError(
+                "Missing config entry: list.yaml.subscribers.addr.name (%s)" % addr
+            )
+
+        self.addr = addr
+        self.name = name
+        self.enabled = bool(cfg.get("enabled", False))
+        self.use_smime = bool(cfg.get("use_smime", False))
+        self.use_transport = bool(cfg.get("use_transport", False))
+        self.strict_uid = bool(cfg.get("strict_uid", True))
+
+        if self.use_smime and self.use_transport:
+            raise SchemaError(
+                "use_smime and use_transport cannot both be set for %s" % addr
+            )
+
+        # Cast via str() because PyYAML parses all-digit fingerprints
+        # as ints unless they're quoted in the file. Lowercase to match
+        # pysequoia's Cert.fingerprint, which is the dict key we'll
+        # look up against later.
+        fpr = cfg.get("fingerprint")
+        self.fingerprint = str(fpr).lower() if fpr is not None else None
+
+        aliases = cfg.get("aliases") or []
+        self.aliases = list(aliases)
+
+
+def _classify(sub):
+    """Return a short label for what kind of subscriber this is.
 
     Matches the precedence in kremail.maillist.check_keys: S/MIME wins
     over OpenPGP, and use_transport bypasses key checks entirely.
     """
-    if not account.enabled:
+    if not sub.enabled:
         return "disabled"
-    if account.use_transport:
+    if sub.use_transport:
         return "transport"
-    if account.use_smime:
+    if sub.use_smime:
         return "S/MIME"
     return "OpenPGP"
 
 
-def _check_subscriber(account, openpgp, smime):
-    """Run the per-subscriber check.
+def _all_user_ids(cert):
+    """Return every UID string physically present on the cert.
 
-    Returns (tag, detail). The OpenPGP path captures stdout to detect
-    the weak-UID-binding hint that kremail.openpgp prints when an
-    address only matched via a SHA-1-bound UID -- in that case we
-    surface a [WARN] so the operator can chase the rebind without the
-    sanity check failing.
+    cert.user_ids is filtered by sequoia's StandardPolicy: a UID whose
+    only binding signature uses a hash sequoia rejects (notably SHA-1)
+    is invisible at the high-level API even when the UID packet is
+    right there in the cert. For a configuration sanity check the
+    trust anchor is the configured fingerprint, not the UID binding,
+    so reparse at the packet level to also see legacy UIDs.
     """
-    kind = _classify(account)
+    try:
+        pile = pgp_packet.PacketPile.from_bytes(bytes(cert))
+    except Exception:
+        return []
+    return [
+        p.user_id
+        for p in pile
+        if p.tag == pgp_packet.Tag.UserID and p.user_id is not None
+    ]
+
+
+def _addr_in_cert(cert, addr):
+    """Return ('strong', 'weak', 'none') for whether addr is on the cert.
+
+    'strong' -- matched a UID with a policy-valid binding signature
+    'weak'   -- only matched a UID whose binding signature sequoia
+                rejected (typically SHA-1 self-signatures on legacy
+                GnuPG keys); kremail itself accepts these for the
+                config-time check, so we surface a [WARN], not [FAIL]
+    'none'   -- not on the cert at all (admin probably pasted the
+                wrong fingerprint)
+    """
+    maddr = ("<%s>" % addr).lower()
+    addr_low = addr.lower()
+
+    def _match(uid_str):
+        u = uid_str.lower()
+        return maddr in u if "<" in u else u == addr_low
+
+    strong_uids = [str(u) for u in cert.user_ids]
+    for u in strong_uids:
+        if _match(u):
+            return "strong"
+
+    for u in _all_user_ids(cert):
+        if u in strong_uids:
+            continue
+        if _match(u):
+            return "weak"
+
+    return "none"
+
+
+def _cert_can_encrypt(cert):
+    """Check that pysequoia.encrypt() can actually use this cert.
+
+    StandardPolicy filters subkey binding signatures the same way it
+    filters UID bindings, so a cert whose only encryption-capable
+    subkey is bound with SHA-1 will silently fail at delivery time.
+    Probe with an empty payload to surface that failure here, before
+    a list admin pushes the change.
+
+    Returns (ok: bool, reason: str). reason is empty on success.
+    """
+    try:
+        encrypt(b"", recipients=[cert], armor=False)
+    except RuntimeError as ex:
+        if "No suitable encryption subkey" not in str(ex):
+            # Something else went wrong; let the caller report it
+            # with the exception text rather than swallowing it.
+            return False, "encryption probe failed: %s" % ex
+        return False, (
+            "no encryption-capable subkey with a policy-valid binding "
+            "signature (typically SHA-1); ask the keyholder to rebind "
+            "their encryption subkey with a modern hash"
+        )
+    return True, ""
+
+
+def _load_pgp_certs(keydir):
+    """Build {fingerprint: Cert} from every .asc under keydir.
+
+    Mirrors kremail.openpgp._load_certs_from_dir: a single .asc may
+    contain more than one armored block; if both a secret-bearing and
+    public-only copy share a fingerprint the secret-bearing one wins
+    (it's a strict superset of the public-only one).
+    """
+    certs = {}
+    if not keydir.is_dir():
+        return certs
+    for path in sorted(keydir.iterdir()):
+        if path.suffix != ".asc":
+            continue
+        try:
+            for cert in Cert.split_file(str(path)):
+                existing = certs.get(cert.fingerprint)
+                if existing is not None and existing.has_secret_keys:
+                    continue
+                certs[cert.fingerprint] = cert
+        except Exception:
+            continue
+    return certs
+
+
+def _check_openpgp(sub, certs):
+    """Run the OpenPGP-side check for one subscriber.
+
+    Returns (tag, detail).
+    """
+    if not sub.fingerprint:
+        return TAG_FAIL, "OpenPGP: no fingerprint configured"
+
+    cert = certs.get(sub.fingerprint)
+    if cert is None:
+        return TAG_FAIL, "OpenPGP: No public key found for %s" % sub.addr
+
+    exp = cert.expiration
+    if exp is not None:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        if now >= exp:
+            return TAG_FAIL, "OpenPGP: key %s expired %s" % (cert.fingerprint, exp)
+
+    addrs_to_check = [sub.addr] + list(sub.aliases)
+    weak_addrs = []
+    for addr in addrs_to_check:
+        match = _addr_in_cert(cert, addr)
+        if match == "none":
+            uids = " ".join(str(u) for u in cert.user_ids) or "(none)"
+            return TAG_FAIL, "OpenPGP: %s not in OpenPGP key %s; uids: %s" % (
+                addr,
+                cert.fingerprint,
+                uids,
+            )
+        if match == "weak":
+            weak_addrs.append(addr)
+
+    ok, reason = _cert_can_encrypt(cert)
+    if not ok:
+        return TAG_FAIL, "OpenPGP: %s" % reason
+
+    if weak_addrs:
+        return (
+            TAG_WARN,
+            "OpenPGP (UID matched only via weak binding signature for %s; "
+            "ask the keyholder to rebind)" % ", ".join(weak_addrs),
+        )
+    return TAG_OK, "OpenPGP"
+
+
+def _check_smime(sub, certdir):
+    """Run the S/MIME check for one subscriber.
+
+    Lazy-imports `cryptography` so admins who only run OpenPGP lists
+    don't need it installed at all. Returns (tag, detail).
+    """
+    try:
+        from cryptography import x509
+        from cryptography.x509.oid import NameOID
+    except ImportError:
+        return TAG_FAIL, (
+            "S/MIME: cryptography package not installed (pip install cryptography)"
+        )
+
+    crt_path = certdir / (sub.addr + ".crt")
+    try:
+        cert = x509.load_pem_x509_certificate(crt_path.read_bytes())
+    except Exception as ex:
+        return TAG_FAIL, "S/MIME: cert %s not loadable: %s" % (crt_path, ex)
+
+    cert_email = None
+    for attr in cert.subject:
+        if attr.oid == NameOID.EMAIL_ADDRESS:
+            cert_email = attr.value
+            break
+    if not cert_email or cert_email != sub.addr:
+        subj = cert.subject.rfc4514_string()
+        return TAG_FAIL, "S/MIME: cert %s not matching subscriber: %s" % (
+            crt_path,
+            subj,
+        )
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    nbef = cert.not_valid_before_utc
+    naft = cert.not_valid_after_utc
+    if now < nbef:
+        return TAG_FAIL, "S/MIME: cert %s not yet valid: %s" % (crt_path, nbef)
+    if now >= naft:
+        return TAG_FAIL, "S/MIME: cert %s expired: %s" % (crt_path, naft)
+
+    return TAG_OK, "S/MIME"
+
+
+def _check_subscriber(sub, certs, certdir):
+    """Dispatch one subscriber to the right per-type check."""
+    kind = _classify(sub)
 
     if kind == "disabled":
         return TAG_SKIP, "disabled"
     if kind == "transport":
         return TAG_SKIP, "transport (no key needed)"
-
-    try:
-        if kind == "S/MIME":
-            smime.check_cert(account)
-            return TAG_OK, "S/MIME"
-
-        # OpenPGP path: check_key() prints to stdout when it falls
-        # back to the packet-level UID match (typical for SHA-1
-        # self-signed legacy keys). Catch that so we can downgrade
-        # the line to [WARN] instead of a silent [OK].
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            openpgp.check_key(account)
-        if "weak binding" in buf.getvalue():
-            return (
-                TAG_WARN,
-                "OpenPGP (UID matched only via weak binding signature; "
-                "ask the keyholder to rebind)",
-            )
-        return TAG_OK, "OpenPGP"
-
-    except (
-        KremailOpenPGPException,
-        KremailOpenPGPKeyException,
-        KremailSmimeException,
-    ) as ex:
-        return TAG_FAIL, "%s: %s" % (kind, ex)
-    except Exception as ex:
-        # Anything else is a real surprise (a programming error or a
-        # malformed cert that slipped past the kremail-side checks).
-        # Report with the exception type so the operator can file a
-        # bug, but still finish the rest of the subscribers.
-        return TAG_FAIL, "%s: unexpected %s: %s" % (kind, type(ex).__name__, ex)
+    if kind == "S/MIME":
+        return _check_smime(sub, certdir)
+    return _check_openpgp(sub, certs)
 
 
 def _die(msg):
@@ -124,30 +326,33 @@ def _die(msg):
 def _load_subscribers(listcfg):
     """Parse list.yaml and validate the subscriber schema.
 
-    Returns the accounts_config object on success. On any schema
-    failure prints a single error line and exits 1; the failure shape
-    is not a per-subscriber issue and there's nothing else worth
-    checking until the file parses.
+    Returns a dict {addr: Subscriber}. On any schema failure prints a
+    single error line and exits 1; the failure shape is not a per-
+    subscriber issue and there's nothing else worth checking until the
+    file parses.
     """
     try:
         with open(listcfg) as f:
-            cfgdict = YAML().load(f)
+            cfgdict = yaml.safe_load(f)
     except Exception as ex:
         _die("failed to parse %s: %s" % (listcfg, ex))
 
     if cfgdict is None:
         cfgdict = {}
 
-    subs = cfgdict.get("subscribers")
-    if subs is None:
+    if "subscribers" not in cfgdict:
         # An empty subscribers map is valid (a list with no members
         # yet); a missing key is almost certainly a typo.
         _die("%s has no 'subscribers:' section" % listcfg)
 
+    subs_cfg = cfgdict["subscribers"] or {}
+    subs = {}
     try:
-        return accounts_config(subs, "list.yaml.subscribers")
-    except KremailListConfigException as ex:
+        for addr, scfg in subs_cfg.items():
+            subs[addr] = Subscriber(addr, scfg)
+    except SchemaError as ex:
         _die("%s schema: %s" % (listcfg, ex))
+    return subs
 
 
 def main():
@@ -157,7 +362,10 @@ def main():
         epilog=(
             "Run this from a list checkout, or pass the directory as an\n"
             "argument. The tool only inspects local files (list.yaml,\n"
-            ".pgpkeys/, .certs/) and never contacts a network."
+            ".pgpkeys/, .certs/) and never contacts a network.\n"
+            "\n"
+            "Requires PyYAML and pysequoia; cryptography is loaded only\n"
+            "when at least one subscriber is configured for S/MIME."
         ),
     )
     parser.add_argument(
@@ -181,25 +389,22 @@ def main():
 
     subs = _load_subscribers(listcfg)
 
-    # openpgp_crypt and smime_crypt with checkkey=False skip the
-    # account-key bootstrap and just give us the per-account checkers
-    # (.check_key / .check_cert). They read .pgpkeys/ and .certs/
-    # under the supplied listdir, exactly the layout the daemon sees.
-    openpgp = openpgp_crypt(openpgp_config(str(listdir), {}), None, checkkey=False)
-    smime = smime_crypt(smime_config(str(listdir), {}), None, checkkey=False)
+    keydir = listdir / ".pgpkeys"
+    certdir = listdir / ".certs"
+    certs = _load_pgp_certs(keydir)
+    crts = sorted(certdir.glob("*.crt")) if certdir.is_dir() else []
 
     print("Checking %s" % listdir)
     print("  list.yaml:         OK (%d subscribers configured)" % len(subs))
-    print("  .pgpkeys/ certs:   %d loaded" % len(openpgp.certs))
-    crts = list(listdir.glob(".certs/*.crt")) if (listdir / ".certs").is_dir() else []
+    print("  .pgpkeys/ certs:   %d loaded" % len(certs))
     print("  .certs/ files:     %d" % len(crts))
     print()
 
     n_ok = n_warn = n_skip = n_fail = 0
     # Sorted output gives a stable, scannable column.
-    for addr in sorted(subs.accounts):
-        account = subs.accounts[addr]
-        tag, detail = _check_subscriber(account, openpgp, smime)
+    for addr in sorted(subs):
+        sub = subs[addr]
+        tag, detail = _check_subscriber(sub, certs, certdir)
         if tag == TAG_OK:
             n_ok += 1
             if not args.quiet:

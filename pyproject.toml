@@ -30,6 +30,7 @@ dev = [
     "mypy",
     "pyright",
     "pytest",
+    "PyYAML",  # used by tools/list-sanity-check.py to stay kremail-free
     "ruff",
     "ty",
 ]
