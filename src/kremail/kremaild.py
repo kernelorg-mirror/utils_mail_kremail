@@ -165,12 +165,14 @@ class kremaild:
 
     def process_msg(self, msg, mailfile):
         # Check whether one of the lists will take it
+        claimed = False
         for ml in self.mailinglists:
             if not ml.enabled:
                 continue
             dest = ml.get_destination(msg)
             if not dest:
                 continue
+            claimed = True
             try:
                 if ml.process_mail(msg, dest):
                     return 0
@@ -179,6 +181,15 @@ class kremaild:
                 txt = "Failed to process mail file %s\n" % (mailfile)
                 self.logger.log_exception(txt, ex)
                 break
+        if not claimed:
+            # Common in pipe mode when the SMTP envelope and the To:
+            # header use different domains: postfix accepts on
+            # mydestination, but kremail's listaddrs only matches the
+            # To: header. Without this warning kremail-pipe exits 1
+            # with no output and the operator has no breadcrumb.
+            recipients = ", ".join(msg.get_all("To", []) or ["(none)"])
+            txt = "No enabled list claimed mail %s; To: %s\n" % (mailfile, recipients)
+            self.logger.log_warn(txt)
         return 1
 
     # The actual mail processing
