@@ -194,6 +194,35 @@ class openpgp_crypt:
         txt += " OpenPGP key %s expired" % cert.fingerprint
         raise KremailOpenPGPKeyException(txt)
 
+    def _check_key_encryption(self, cert, addr):
+        """Probe whether sequoia can pick a policy-valid encryption subkey.
+
+        pysequoia.encrypt() applies StandardPolicy internally when
+        selecting which subkey to encrypt to. A cert whose only
+        encryption-capable subkey has a binding signature using a
+        weak hash (typically SHA-1, common for pre-2018 GnuPG keys
+        that have never had their subkeys rebound) silently fails
+        that policy, and encrypt() raises "No suitable encryption
+        subkey" at delivery time -- inside the per-recipient loop in
+        maillist, far from any operator-visible context.
+
+        Probe with a tiny payload at config-check time so the failure
+        surfaces with a clear, actionable message instead.
+        """
+        try:
+            encrypt(b"", recipients=[cert], armor=False)
+        except RuntimeError as ex:
+            if "No suitable encryption subkey" not in str(ex):
+                raise
+            txt = (
+                "Account address/alias %s OpenPGP key %s has no "
+                "encryption-capable subkey with a policy-valid binding "
+                "signature (typically because the binding signature uses "
+                "SHA-1). Ask the keyholder to rebind their encryption "
+                "subkey with a modern hash."
+            ) % (addr, cert.fingerprint)
+            raise KremailOpenPGPKeyException(txt) from ex
+
     def _check_key(self, certs, account, private=False):
         cert = certs.get(account.fingerprint)
         if not cert:
@@ -212,6 +241,10 @@ class openpgp_crypt:
         for alias in account.aliases:
             self._check_key_addr(cert, alias, account.strict_uid)
         self._check_key_expiry(cert, account.addr)
+        # Encryption probe runs once per cert; the public-path call is
+        # sufficient (the same cert is used regardless of private=).
+        if not private:
+            self._check_key_encryption(cert, account.addr)
 
     def check_key(self, account):
         cert = self.certs.get(account.fingerprint)
@@ -222,6 +255,7 @@ class openpgp_crypt:
         for alias in account.aliases:
             self._check_key_addr(cert, alias, account.strict_uid)
         self._check_key_expiry(cert, account.addr)
+        self._check_key_encryption(cert, account.addr)
 
     def _get_signer(self):
         if not self.config.sign:
