@@ -25,7 +25,7 @@ files to the kremail schema. Key material is not migrated by
 ``remail-config-migrate.py``; for each list directory in the result,
 run::
 
-    tools/remail-keyring-migrate.py /path/to/kremail-config/lists/<listname>
+    tools/list-keyring-migrate.py /path/to/kremail-config/lists/<listname>
 
 That converts the legacy ``.gnupg/pubring.kbx`` keyring into kremail's
 per-fingerprint ``.pgpkeys/<FPR>.asc`` layout under each list directory
