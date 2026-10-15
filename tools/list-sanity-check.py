@@ -130,6 +130,22 @@ def _all_user_ids(cert):
     ]
 
 
+def _policy_user_ids(cert):
+    """Return the policy-valid UID strings on the cert.
+
+    Like Cert.expiration, pysequoia's Cert.user_ids raises RuntimeError
+    when the primary key has no binding signature that passes
+    StandardPolicy at the current time (typically SHA-1 self-signatures
+    on legacy GnuPG keys). For such certs there are no policy-valid
+    UIDs, so return an empty list and let the packet-level fallback
+    (_all_user_ids) handle them.
+    """
+    try:
+        return [str(u) for u in cert.user_ids]
+    except RuntimeError:
+        return []
+
+
 def _addr_in_cert(cert, addr):
     """Return ('strong', 'weak', 'none') for whether addr is on the cert.
 
@@ -148,7 +164,7 @@ def _addr_in_cert(cert, addr):
         u = uid_str.lower()
         return maddr in u if "<" in u else u == addr_low
 
-    strong_uids = [str(u) for u in cert.user_ids]
+    strong_uids = _policy_user_ids(cert)
     for u in strong_uids:
         if _match(u):
             return "strong"
@@ -418,7 +434,7 @@ def _check_openpgp(sub, certs):
     for addr in addrs_to_check:
         match = _addr_in_cert(cert, addr)
         if match == "none":
-            uids = " ".join(str(u) for u in cert.user_ids) or "(none)"
+            uids = " ".join(_policy_user_ids(cert) or _all_user_ids(cert)) or "(none)"
             return TAG_FAIL, "OpenPGP: %s not in OpenPGP key %s; uids: %s" % (
                 addr,
                 cert.fingerprint,
