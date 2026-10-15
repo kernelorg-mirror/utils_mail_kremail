@@ -289,7 +289,16 @@ class openpgp_crypt:
             payload = payload.encode()
 
         signer = self._get_signer()
-        enc = encrypt(payload, recipients=[recipient_cert], signer=signer, armor=True)
+        try:
+            enc = encrypt(
+                payload, recipients=[recipient_cert], signer=signer, armor=True
+            )
+        except RuntimeError as ex:
+            # Typically a recipient cert with no policy-valid encryption
+            # subkey. maillist only catches our exception types, so a
+            # bare RuntimeError would abort delivery to every subscriber
+            # after this one instead of freezing just this account.
+            raise KremailOpenPGPException("Encryption failed: %s" % ex) from ex
         return enc.decode() if isinstance(enc, bytes) else str(enc)
 
     def _set_sender_info(self, sinfo, decrypted):

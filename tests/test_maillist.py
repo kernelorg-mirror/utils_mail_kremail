@@ -525,6 +525,39 @@ class TestProcessMail:
         captured = capsys.readouterr()
         assert "admin@example.com" in captured.out
 
+    def test_sha1_subscriber_frozen_others_delivered(self, ml_env, sha1_cert, capsys):
+        """A subscriber key encrypt() rejects must not stop delivery.
+
+        The SHA-1-only subscriber sits between two healthy ones so a
+        regression that aborts the recipient loop shows up as sub2
+        missing its copy.
+        """
+        ml = ml_env["ml"]
+        cert = Cert.from_bytes(sha1_cert)
+        ml_env["certs"][cert.fingerprint] = cert
+        legacy = FakeListAccount(
+            "legacy@example.com", "Legacy", fingerprint=cert.fingerprint
+        )
+        subs = ml_env["subscribers"].accounts
+        subs_ordered = {
+            "sub1@example.com": subs["sub1@example.com"],
+            "legacy@example.com": legacy,
+            "sub2@example.com": subs["sub2@example.com"],
+        }
+        subs.clear()
+        subs.update(subs_ordered)
+
+        msg = self._encrypt_to_list(ml_env, _make_msg())
+        dest = destination(False, ml_env["subscribers"])
+        assert ml.do_process_mail(msg, dest) is True
+
+        out = capsys.readouterr().out
+        assert "To: sub1@example.com" in out
+        assert "To: sub2@example.com" in out
+        assert "To: legacy@example.com" not in out
+        assert legacy.enabled is False
+        assert ml.tracking.get_state(legacy) == "FROZEN"
+
 
 # --- Encryption failure / account freezing tests ---
 

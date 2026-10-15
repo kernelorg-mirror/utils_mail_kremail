@@ -636,6 +636,13 @@ class TestSha1OnlyCert:
             gc.check_key(account)
         assert "Legacy <legacy@example.com>" in str(exc.value)
 
+    def test_encrypt_raises_kremail_exception(self, sequoia_env, sha1_cert):
+        # maillist only freezes the account on our exception types.
+        gc, account = self._setup(sequoia_env, sha1_cert, "legacy@example.com")
+        msg = msg_from_string("Subject: hi\nContent-Type: text/plain\n\nbody\n")
+        with pytest.raises(KremailOpenPGPException, match="Encryption failed"):
+            gc.encrypt(msg, account)
+
 
 # --- Encrypt/decrypt round-trip tests ---
 
