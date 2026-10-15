@@ -397,7 +397,17 @@ def _check_openpgp(sub, certs):
     if cert is None:
         return TAG_FAIL, "OpenPGP: No public key found for %s" % sub.addr
 
-    exp = cert.expiration
+    try:
+        exp = cert.expiration
+    except RuntimeError:
+        # pysequoia raises instead of returning a date when the primary
+        # key has no policy-valid binding signature at the current time
+        # (typically SHA-1 self-signatures on legacy GnuPG keys), so the
+        # expiration can't be evaluated under StandardPolicy. The trust
+        # anchor here is the configured fingerprint; the UID and
+        # encryption checks below surface the weak-binding problem with
+        # an actionable message.
+        exp = None
     if exp is not None:
         now = datetime.datetime.now(datetime.timezone.utc)
         if now >= exp:
