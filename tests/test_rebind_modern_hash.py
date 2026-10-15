@@ -10,8 +10,6 @@ skip cleanly on hosts without gpg.
 """
 
 import importlib.util
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -126,49 +124,6 @@ class TestCleanCert:
 
 
 # --- SHA-1 detection (requires gpg) ---
-
-
-@pytest.fixture
-def sha1_cert(tmp_path):
-    """Generate a real cert with SHA-1 binding signatures via gpg.
-
-    pysequoia won't emit SHA-1 bindings, so we bootstrap one with
-    gpg --cert-digest-algo SHA1 and export it. Skipped if gpg isn't
-    on PATH -- the rest of the file still runs.
-    """
-    gpg = shutil.which("gpg")
-    if gpg is None:
-        pytest.skip("gpg not available")
-    gnupghome = tmp_path / "gnupghome"
-    gnupghome.mkdir(mode=0o700)
-    env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
-    subprocess.run(  # noqa: S603
-        [
-            gpg,
-            "--batch",
-            "--pinentry-mode",
-            "loopback",
-            "--passphrase",
-            "",
-            "--cert-digest-algo",
-            "SHA1",
-            "--quick-generate-key",
-            "Legacy <legacy@example.com>",
-            "default",
-            "default",
-            "2y",
-        ],
-        env=env,
-        check=True,
-        capture_output=True,
-    )
-    res = subprocess.run(  # noqa: S603
-        [gpg, "--export", "legacy@example.com"],
-        env=env,
-        check=True,
-        capture_output=True,
-    )
-    return res.stdout
 
 
 class TestSha1Detection:

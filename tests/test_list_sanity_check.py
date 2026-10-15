@@ -288,6 +288,45 @@ subscribers:
         assert "no encryption-capable subkey" in out.out
         assert "rebind" in out.out
 
+    def _sha1_listdir(self, tmp_path, sha1_cert, addr):
+        cert = Cert.from_bytes(sha1_cert)
+        listdir = tmp_path / "mylist"
+        listdir.mkdir()
+        _write_pgp(listdir / ".pgpkeys", cert)
+        (listdir / "list.yaml").write_text(
+            f"""
+subscribers:
+ {addr}:
+  name: Legacy
+  enabled: True
+  fingerprint: '{cert.fingerprint.upper()}'
+"""
+        )
+        return listdir
+
+    def test_sha1_only_cert_fails_with_rebind_hint(
+        self, sha1_cert, tmp_path, monkeypatch, capsys
+    ):
+        # Cert.expiration and Cert.user_ids raise on this cert instead
+        # of returning values; the run must still reach a per-subscriber
+        # verdict rather than dying with a traceback.
+        listdir = self._sha1_listdir(tmp_path, sha1_cert, "legacy@example.com")
+        out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
+        assert "[FAIL] legacy@example.com" in out.out
+        assert "no encryption-capable subkey" in out.out
+        assert "rebind" in out.out
+
+    def test_sha1_only_cert_uid_mismatch_lists_packet_uids(
+        self, sha1_cert, tmp_path, monkeypatch, capsys
+    ):
+        # No policy-valid UIDs exist, so the mismatch message must fall
+        # back to the raw UID packets instead of claiming "(none)".
+        listdir = self._sha1_listdir(tmp_path, sha1_cert, "other@example.com")
+        out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
+        assert "[FAIL] other@example.com" in out.out
+        assert "Legacy <legacy@example.com>" in out.out
+        assert "(none)" not in out.out
+
     def test_uid_mismatch_fails(self, tmp_path, monkeypatch, capsys):
         # The fingerprint resolves to a cert, but the subscriber's
         # email address isn't on it. This is the classic "list admin
