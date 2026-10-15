@@ -24,6 +24,7 @@
 
 import argparse
 import datetime
+import os
 import re
 import shutil
 import subprocess
@@ -40,6 +41,11 @@ TAG_OK = "[ OK ]"
 TAG_WARN = "[WARN]"
 TAG_FAIL = "[FAIL]"
 TAG_SKIP = "[SKIP]"
+
+# Plain ANSI escapes rather than a library like rich: admins shouldn't
+# need another package, and only the fixed tags get coloured, so UIDs
+# and exception text are never parsed as markup.
+TAG_COLORS = {TAG_OK: "32", TAG_WARN: "33", TAG_FAIL: "31", TAG_SKIP: "35"}
 
 # Same regex kremail.mail uses for subscriber addresses; keep them in
 # lockstep so this tool catches exactly what the daemon would refuse.
@@ -512,6 +518,18 @@ def _check_subscriber(sub, certs, certdir):
     return _check_openpgp(sub, certs)
 
 
+def _use_color():
+    # Piped output must stay byte-for-byte grep-able; NO_COLOR per
+    # https://no-color.org lets users opt out on a terminal too.
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def _print_result(tag, addr, detail):
+    if _use_color():
+        tag = "\033[%sm%s\033[0m" % (TAG_COLORS[tag], tag)
+    print("%s %-40s %s" % (tag, addr, detail))
+
+
 def _die(msg):
     """Report a fatal pre-check error to stderr and exit 1.
 
@@ -668,17 +686,17 @@ def main():
         if tag == TAG_OK:
             n_ok += 1
             if not args.quiet:
-                print("%s %-40s %s" % (tag, addr, detail))
+                _print_result(tag, addr, detail)
         elif tag == TAG_WARN:
             n_warn += 1
-            print("%s %-40s %s" % (tag, addr, detail))
+            _print_result(tag, addr, detail)
         elif tag == TAG_SKIP:
             n_skip += 1
             if not args.quiet:
-                print("%s %-40s %s" % (tag, addr, detail))
+                _print_result(tag, addr, detail)
         else:
             n_fail += 1
-            print("%s %-40s %s" % (tag, addr, detail))
+            _print_result(tag, addr, detail)
 
     if updated:
         print()

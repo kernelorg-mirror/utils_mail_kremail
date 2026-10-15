@@ -660,3 +660,41 @@ subscribers:
         assert "1 ok" in out.out
         assert "1 skipped" in out.out
         assert "1 failed" in out.out
+
+
+class TestColor:
+    @pytest.mark.parametrize(
+        ("isatty", "no_color", "colored"),
+        [
+            (True, None, True),
+            (True, "1", False),  # https://no-color.org opt-out
+            (False, None, False),  # piped output must stay grep-able
+        ],
+    )
+    def test_tag_coloring(
+        self, isatty, no_color, colored, tmp_path, monkeypatch, capsys
+    ):
+        cert = _generate_pgp("Alice <alice@example.com>")
+        listdir = tmp_path / "mylist"
+        listdir.mkdir()
+        _write_pgp(listdir / ".pgpkeys", cert)
+        (listdir / "list.yaml").write_text(
+            f"""
+subscribers:
+ alice@example.com:
+  name: Alice
+  enabled: True
+  fingerprint: '{cert.fingerprint.upper()}'
+"""
+        )
+        monkeypatch.setattr("sys.stdout.isatty", lambda: isatty)
+        if no_color is None:
+            monkeypatch.delenv("NO_COLOR", raising=False)
+        else:
+            monkeypatch.setenv("NO_COLOR", no_color)
+        out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
+        if colored:
+            assert "\033[32m[ OK ]\033[0m alice@example.com" in out.out
+        else:
+            assert "\033[" not in out.out
+            assert "[ OK ] alice@example.com" in out.out
