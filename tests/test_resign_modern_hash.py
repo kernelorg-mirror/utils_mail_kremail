@@ -86,28 +86,20 @@ class TestParseKeyringSigs:
     TARGET_KID = "4444DDDD5555EEEE"
     TARGET_FPR = "1111AAAA2222BBBB3333CCCC" + "4444DDDD5555EEEE"
 
-    def _two_key_colons(self, uid_validity="u", sig_hash=10, sig_class="13x",
-                        pub_validity="u"):
+    def _two_key_colons(
+        self, uid_validity="u", sig_hash=10, sig_class="13x", pub_validity="u"
+    ):
         """Minimal two-key colons output: certifier + target with one certifier sig."""
         return (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:{pv}:255:22:{tk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{tfpr}:\n"
-            "uid:{uv}::::1700000000::B::Target <t@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::10:\n"
-            "sig:::22:{sk}:1700000000::::Target:{sc}::{sfpr}:::{h}:\n"
-        ).format(
-            sk=self.SIGNER_KID,
-            sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID,
-            tfpr=self.TARGET_FPR,
-            pv=pub_validity,
-            uv=uid_validity,
-            sc=sig_class,
-            h=sig_hash,
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:{pub_validity}:255:22:{self.TARGET_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
+            f"uid:{uid_validity}::::1700000000::B::Target <t@example.com>::::::::::0:\n"
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:{sig_class}::{self.SIGNER_FPR}:::{sig_hash}:\n"
         )
 
     def test_parses_two_keys(self):
@@ -134,32 +126,31 @@ class TestParseKeyringSigs:
         entries = resign._parse_keyring_sigs(self._two_key_colons(sig_hash=2))
         target = next(e for e in entries if e["primary_fpr"] == self.TARGET_FPR)
         certifier_sig = next(
-            s for s in target["uids"][0]["sigs"]
-            if s["issuer_keyid"] == self.SIGNER_KID
+            s for s in target["uids"][0]["sigs"] if s["issuer_keyid"] == self.SIGNER_KID
         )
         assert certifier_sig["hash_id"] == 2
 
     def test_uid_colon_unescaped(self):
         raw = (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             r"uid:u::::1700000000::A::Weird\x3aUser <w@example.com>::::::::::0:"
             "\n"
-        ).format(sk=self.SIGNER_KID, sfpr=self.SIGNER_FPR)
+        )
         entries = resign._parse_keyring_sigs(raw)
         assert entries[0]["primary_uid"] == "Weird:User <w@example.com>"
 
     def test_subkey_sigs_ignored(self):
         # Subkey binding sigs must not bleed into the UID sig list.
         raw = (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Target <t@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::10:\n"
             "sub:u:255:18:0000111122223333:1700000000::::::e:::::cv25519::\n"
             "fpr:::::::::AAAA000011112222333344445555666677778888:\n"
-            "sig:::22:{sk}:1700000000::::Target:18x::{sfpr}:::10:\n"
-        ).format(sk=self.SIGNER_KID, sfpr=self.SIGNER_FPR)
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:18x::{self.SIGNER_FPR}:::10:\n"
+        )
         entries = resign._parse_keyring_sigs(raw)
         assert len(entries[0]["uids"][0]["sigs"]) == 1
 
@@ -209,10 +200,12 @@ class TestClassifyUidCert:
 
     def test_revocation_supersedes_old_weak_sig(self):
         status, sig, level = resign._classify_uid_cert(
-            self._uid(sigs=[
-                self._sig(2, "13x", created=1000),  # old SHA-1 cert
-                self._sig(0, "30x", created=2000),  # newer revocation
-            ]),
+            self._uid(
+                sigs=[
+                    self._sig(2, "13x", created=1000),  # old SHA-1 cert
+                    self._sig(0, "30x", created=2000),  # newer revocation
+                ]
+            ),
             self.SIGNER_KID,
         )
         assert status == "revoked_by_issuer"
@@ -220,10 +213,12 @@ class TestClassifyUidCert:
     def test_newer_weak_sig_beats_old_revocation(self):
         # Edge case: revocation was undone by re-signing later.
         status, sig, level = resign._classify_uid_cert(
-            self._uid(sigs=[
-                self._sig(0, "30x", created=1000),
-                self._sig(2, "13x", created=2000),
-            ]),
+            self._uid(
+                sigs=[
+                    self._sig(0, "30x", created=1000),
+                    self._sig(2, "13x", created=2000),
+                ]
+            ),
             self.SIGNER_KID,
         )
         assert status == "weak_exportable"
@@ -269,19 +264,23 @@ class TestClassifyUidCert:
 
     def test_weak_binding_skipped(self):
         # SHA-1 self-sig on the UID → skip regardless of our cert's hash.
-        uid = self._uid(sigs=[
-            self._self_sig(2),                      # SHA-1 self-sig
-            self._sig(2, "13x"),                    # our weak cert
-        ])
+        uid = self._uid(
+            sigs=[
+                self._self_sig(2),  # SHA-1 self-sig
+                self._sig(2, "13x"),  # our weak cert
+            ]
+        )
         status, _, _ = resign._classify_uid_cert(uid, self.SIGNER_KID, self.PRIMARY_KID)
         assert status == "skipped_weak_binding"
 
     def test_modern_binding_not_skipped(self):
         # SHA-512 self-sig → proceed to normal cert classification.
-        uid = self._uid(sigs=[
-            self._self_sig(10),                     # SHA-512 self-sig
-            self._sig(2, "13x"),                    # our weak cert
-        ])
+        uid = self._uid(
+            sigs=[
+                self._self_sig(10),  # SHA-512 self-sig
+                self._sig(2, "13x"),  # our weak cert
+            ]
+        )
         status, _, _ = resign._classify_uid_cert(uid, self.SIGNER_KID, self.PRIMARY_KID)
         assert status == "weak_exportable"
 
@@ -293,20 +292,24 @@ class TestClassifyUidCert:
 
     def test_latest_self_sig_wins(self):
         # Old SHA-1 self-sig superseded by newer SHA-512 one → modern.
-        uid = self._uid(sigs=[
-            self._self_sig(2, created=1000),        # old SHA-1 self-sig
-            self._self_sig(10, created=2000),       # newer SHA-512 self-sig
-            self._sig(2, "13x"),
-        ])
+        uid = self._uid(
+            sigs=[
+                self._self_sig(2, created=1000),  # old SHA-1 self-sig
+                self._self_sig(10, created=2000),  # newer SHA-512 self-sig
+                self._sig(2, "13x"),
+            ]
+        )
         status, _, _ = resign._classify_uid_cert(uid, self.SIGNER_KID, self.PRIMARY_KID)
         assert status == "weak_exportable"
 
     def test_primary_keyid_none_skips_binding_check(self):
         # No primary_keyid provided → binding check is bypassed entirely.
-        uid = self._uid(sigs=[
-            self._self_sig(2),                      # would fail binding check
-            self._sig(2, "13x"),
-        ])
+        uid = self._uid(
+            sigs=[
+                self._self_sig(2),  # would fail binding check
+                self._sig(2, "13x"),
+            ]
+        )
         status, _, _ = resign._classify_uid_cert(uid, self.SIGNER_KID)
         assert status == "weak_exportable"
 
@@ -339,29 +342,35 @@ class TestAnalyzeKeyCerts:
         }
 
     def test_whole_key_form_when_all_uids_weak(self):
-        entry = self._entry([
-            self._uid("A <a@x.com>", sigs=[self._sig(2)]),
-            self._uid("B <b@x.com>", sigs=[self._sig(2)]),
-        ])
+        entry = self._entry(
+            [
+                self._uid("A <a@x.com>", sigs=[self._sig(2)]),
+                self._uid("B <b@x.com>", sigs=[self._sig(2)]),
+            ]
+        )
         a = resign._analyze_key_certs(entry, self.SIGNER_KID)
         assert a["use_whole_key_exportable"] is True
 
     def test_per_uid_form_when_subset_signed(self):
-        entry = self._entry([
-            self._uid("A <a@x.com>", sigs=[self._sig(2)]),
-            self._uid("B <b@x.com>"),  # unsigned
-        ])
+        entry = self._entry(
+            [
+                self._uid("A <a@x.com>", sigs=[self._sig(2)]),
+                self._uid("B <b@x.com>"),  # unsigned
+            ]
+        )
         a = resign._analyze_key_certs(entry, self.SIGNER_KID)
         assert a["use_whole_key_exportable"] is False
         assert a["weak_exportable_uids"] == ["A <a@x.com>"]
 
     def test_max_level_from_weak_sigs_only(self):
         # max_level should reflect the weak sigs, not strong sigs.
-        entry = self._entry([
-            self._uid("A <a@x.com>", sigs=[self._sig(2, "10x")]),  # weak, level 0
-            self._uid("B <b@x.com>", sigs=[self._sig(2, "13x")]),  # weak, level 3
-            self._uid("C <c@x.com>", sigs=[self._sig(10, "13x")]),  # strong
-        ])
+        entry = self._entry(
+            [
+                self._uid("A <a@x.com>", sigs=[self._sig(2, "10x")]),  # weak, level 0
+                self._uid("B <b@x.com>", sigs=[self._sig(2, "13x")]),  # weak, level 3
+                self._uid("C <c@x.com>", sigs=[self._sig(10, "13x")]),  # strong
+            ]
+        )
         a = resign._analyze_key_certs(entry, self.SIGNER_KID)
         assert a["max_level"] == 3
 
@@ -379,9 +388,11 @@ class TestAnalyzeKeyCerts:
 
     def test_revoked_uid_skipped_for_recipe(self):
         # A revoked UID must not appear in weak_exportable_uids.
-        entry = self._entry([
-            self._uid("A <a@x.com>", validity="r", sigs=[self._sig(2)]),
-        ])
+        entry = self._entry(
+            [
+                self._uid("A <a@x.com>", validity="r", sigs=[self._sig(2)]),
+            ]
+        )
         a = resign._analyze_key_certs(entry, self.SIGNER_KID)
         assert not a["has_weak"]
 
@@ -399,10 +410,12 @@ class TestOrigSigDate:
         assert resign._orig_sig_date(analysis) == "2012-04-22"
 
     def test_earliest_of_multiple_weak_sigs(self):
-        analysis = {"uid_summaries": [
-            self._summary("weak_exportable", 1400000000),  # later
-            self._summary("weak_exportable", 1335052800),  # earlier
-        ]}
+        analysis = {
+            "uid_summaries": [
+                self._summary("weak_exportable", 1400000000),  # later
+                self._summary("weak_exportable", 1335052800),  # earlier
+            ]
+        }
         assert resign._orig_sig_date(analysis) == "2012-04-22"
 
     def test_no_weak_sigs_returns_none(self):
@@ -415,10 +428,12 @@ class TestOrigSigDate:
 
     def test_sig_none_skipped(self):
         # A weak-status entry with sig=None must not crash.
-        analysis = {"uid_summaries": [
-            {"status": "weak_exportable", "sig": None},
-            self._summary("weak_exportable", 1335052800),
-        ]}
+        analysis = {
+            "uid_summaries": [
+                {"status": "weak_exportable", "sig": None},
+                self._summary("weak_exportable", 1335052800),
+            ]
+        }
         assert resign._orig_sig_date(analysis) == "2012-04-22"
 
 
@@ -433,8 +448,14 @@ class TestRecipeArgs:
             "uids": [],
         }
 
-    def _analysis(self, weak_exp=None, weak_local=None, max_level=3,
-                  whole_exp=False, whole_local=False):
+    def _analysis(
+        self,
+        weak_exp=None,
+        weak_local=None,
+        max_level=3,
+        whole_exp=False,
+        whole_local=False,
+    ):
         we = weak_exp or []
         wl = weak_local or []
         return {
@@ -448,65 +469,87 @@ class TestRecipeArgs:
         }
 
     def test_force_sign_key_always_present(self):
-        cmds = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
-        ))
+        cmds = list(
+            resign._recipe_args(
+                self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
+            )
+        )
         assert len(cmds) == 1
         args, _ = cmds[0]
         assert "--force-sign-key" in args
 
     def test_cert_digest_algo_sha512(self):
-        args, _ = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
-        ))[0]
+        args, _ = list(
+            resign._recipe_args(
+                self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
+            )
+        )[0]
         idx = args.index("--cert-digest-algo")
         assert args[idx + 1] == "SHA512"
 
     def test_default_cert_level_preserved(self):
-        args, _ = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_exp=["uid1"], max_level=2, whole_exp=True), False
-        ))[0]
+        args, _ = list(
+            resign._recipe_args(
+                self._entry(),
+                self._analysis(weak_exp=["uid1"], max_level=2, whole_exp=True),
+                False,
+            )
+        )[0]
         idx = args.index("--default-cert-level")
         assert args[idx + 1] == "2"
 
     def test_whole_key_form_no_uid_args(self):
-        args, _ = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
-        ))[0]
+        args, _ = list(
+            resign._recipe_args(
+                self._entry(), self._analysis(weak_exp=["uid1"], whole_exp=True), False
+            )
+        )[0]
         assert self.FPR.upper() == args[-1]
 
     def test_per_uid_form_lists_uids(self):
         uids = ["Alice <a@x.com>", "Bob <b@x.com>"]
-        args, _ = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_exp=uids, whole_exp=False), False
-        ))[0]
+        args, _ = list(
+            resign._recipe_args(
+                self._entry(), self._analysis(weak_exp=uids, whole_exp=False), False
+            )
+        )[0]
         assert "Alice <a@x.com>" in args
         assert "Bob <b@x.com>" in args
 
     def test_local_sig_uses_quick_lsign_key(self):
-        cmds = list(resign._recipe_args(
-            self._entry(),
-            self._analysis(weak_local=["uid1"], whole_local=True),
-            include_local=True,
-        ))
+        cmds = list(
+            resign._recipe_args(
+                self._entry(),
+                self._analysis(weak_local=["uid1"], whole_local=True),
+                include_local=True,
+            )
+        )
         assert len(cmds) == 1
         args, is_local = cmds[0]
         assert "--quick-lsign-key" in args
         assert is_local
 
     def test_local_sig_excluded_without_flag(self):
-        cmds = list(resign._recipe_args(
-            self._entry(), self._analysis(weak_local=["uid1"]), include_local=False
-        ))
+        cmds = list(
+            resign._recipe_args(
+                self._entry(), self._analysis(weak_local=["uid1"]), include_local=False
+            )
+        )
         assert len(cmds) == 0
 
     def test_exportable_and_local_yield_two_commands(self):
-        cmds = list(resign._recipe_args(
-            self._entry(),
-            self._analysis(weak_exp=["uid1"], weak_local=["uid2"],
-                           whole_exp=True, whole_local=True),
-            include_local=True,
-        ))
+        cmds = list(
+            resign._recipe_args(
+                self._entry(),
+                self._analysis(
+                    weak_exp=["uid1"],
+                    weak_local=["uid2"],
+                    whole_exp=True,
+                    whole_local=True,
+                ),
+                include_local=True,
+            )
+        )
         assert len(cmds) == 2
         kinds = {is_local for _, is_local in cmds}
         assert kinds == {True, False}
@@ -532,28 +575,23 @@ class TestSkipDeadKeys:
         sig hash_id=2 (SHA-1) makes the cert appear weak when pub_validity="u".
         """
         return (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:{pv}:255:22:{tk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{tfpr}:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:{pub_validity}:255:22:{self.TARGET_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
             "uid:u::::1700000000::B::Target <t@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::10:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
-        ).format(
-            sk=self.SIGNER_KID,
-            sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID,
-            tfpr=self.TARGET_FPR,
-            pv=pub_validity,
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
         ).encode()
 
     def _patch(self, monkeypatch, pub_validity):
         """Wire up mocks for _gpg_bin, _find_signer, and _run_gpg."""
         monkeypatch.setattr(resign, "_gpg_bin", lambda: "/usr/bin/gpg")
         monkeypatch.setattr(
-            resign, "_find_signer",
+            resign,
+            "_find_signer",
             lambda *a, **kw: self.SIGNER_FPR,
         )
         fake = subprocess.CompletedProcess(
@@ -667,22 +705,15 @@ class TestSkipWeakKeys:
     def _colons(self, algo, bits):
         """Two-key colons with the target pub using the given algo/bits."""
         return (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:u:{bits}:{algo}:{tk}:1700000000:::-:::scESC::::::::\n"
-            "fpr:::::::::{tfpr}:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:u:{bits}:{algo}:{self.TARGET_KID}:1700000000:::-:::scESC::::::::\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
             "uid:u::::1700000000::B::Target <t@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::10:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
-        ).format(
-            sk=self.SIGNER_KID,
-            sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID,
-            tfpr=self.TARGET_FPR,
-            algo=algo,
-            bits=bits,
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
         ).encode()
 
     def _patch(self, monkeypatch, algo, bits):
@@ -737,23 +768,17 @@ class TestSkipWeakBinding:
     def _colons(self, self_sig_hash):
         """Two-key colons; self_sig_hash controls the target UID's self-sig hash."""
         return (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:u:255:22:{tk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{tfpr}:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:u:255:22:{self.TARGET_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
             "uid:u::::1700000000::B::Target <t@example.com>::::::::::0:\n"
             # self-sig from the target key owner (hash controlled by test)
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::{sh}:\n"
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::{self_sig_hash}:\n"
             # certifier's sig -- always SHA-1 (hash_id=2)
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
-        ).format(
-            sk=self.SIGNER_KID,
-            sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID,
-            tfpr=self.TARGET_FPR,
-            sh=self_sig_hash,
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
         ).encode()
 
     def _patch(self, monkeypatch, self_sig_hash):
@@ -788,25 +813,20 @@ class TestSkipWeakBinding:
         Recipe must include only the modern-bound UID, using per-UID form.
         """
         colons = (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:u:255:22:{tk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{tfpr}:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:u:255:22:{self.TARGET_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
             # UID 1: modern self-sig (SHA-512), weak certifier sig (SHA-1)
             "uid:u::::1700000000::B::ModernUID <m@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::10:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
             # UID 2: SHA-1 self-sig, weak certifier sig (SHA-1)
             "uid:u::::1700000000::C::WeakUID <w@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::2:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
-        ).format(
-            sk=self.SIGNER_KID,
-            sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID,
-            tfpr=self.TARGET_FPR,
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::2:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
         ).encode()
 
         monkeypatch.setattr(resign, "_gpg_bin", lambda: "/usr/bin/gpg")
@@ -833,18 +853,15 @@ class TestBatchFile:
     def _colons(self):
         """Two-key ring with one SHA-1 certifier sig on the target."""
         return (
-            "pub:u:255:22:{sk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{sfpr}:\n"
+            f"pub:u:255:22:{self.SIGNER_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.SIGNER_FPR}:\n"
             "uid:u::::1700000000::A::Certifier <c@example.com>::::::::::0:\n"
-            "sig:::22:{sk}:1700000000::::Certifier:13x::{sfpr}:::10:\n"
-            "pub:u:255:22:{tk}:1700000000:::-:::scESC:::::ed25519:::0:\n"
-            "fpr:::::::::{tfpr}:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Certifier:13x::{self.SIGNER_FPR}:::10:\n"
+            f"pub:u:255:22:{self.TARGET_KID}:1700000000:::-:::scESC:::::ed25519:::0:\n"
+            f"fpr:::::::::{self.TARGET_FPR}:\n"
             "uid:u::::1700000000::B::Target <t@example.com>::::::::::0:\n"
-            "sig:::22:{tk}:1700000000::::Target:13x::{tfpr}:::10:\n"
-            "sig:::22:{sk}:1700000000::::Target:13x::{sfpr}:::2:\n"
-        ).format(
-            sk=self.SIGNER_KID, sfpr=self.SIGNER_FPR,
-            tk=self.TARGET_KID, tfpr=self.TARGET_FPR,
+            f"sig:::22:{self.TARGET_KID}:1700000000::::Target:13x::{self.TARGET_FPR}:::10:\n"
+            f"sig:::22:{self.SIGNER_KID}:1700000000::::Target:13x::{self.SIGNER_FPR}:::2:\n"
         ).encode()
 
     def _patch(self, monkeypatch):
@@ -856,23 +873,44 @@ class TestBatchFile:
     def test_batch_file_created(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         assert batch.exists()
 
     def test_batch_file_has_shebang(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         content = batch.read_text()
         assert content.startswith("#!/bin/sh")
 
     def test_batch_file_contains_gpg_command(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         content = batch.read_text()
         assert "--quick-sign-key" in content
         assert "--force-sign-key" in content
@@ -881,17 +919,32 @@ class TestBatchFile:
     def test_batch_file_has_uid_comment(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         content = batch.read_text()
         import re as _re
+
         assert _re.search(r"# .+, originally signed on \d{4}-\d{2}-\d{2}", content)
 
     def test_batch_file_ends_with_export(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         content = batch.read_text()
         assert "gpg --armor --export" in content
         # Only the recipe FPRs, not every key in the keyring.
@@ -901,23 +954,45 @@ class TestBatchFile:
     def test_batch_asc_name_derived_from_sh(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
         batch = tmp_path / "myresign.sh"
-        _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-             "--batch-file", str(batch), expect_exit=1)
+        _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         content = batch.read_text()
         assert "myresign.asc" in content
 
     def test_execute_and_batch_file_conflict(self, monkeypatch, capsys, tmp_path):
         self._patch(monkeypatch)
-        out = _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-                   "--batch-file", str(tmp_path / "x.sh"), "--execute", expect_exit=2)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(tmp_path / "x.sh"),
+            "--execute",
+            expect_exit=2,
+        )
         assert "mutually exclusive" in out.err
 
     def test_stdout_recipe_still_printed(self, monkeypatch, capsys, tmp_path):
         # --batch-file must not suppress the normal stdout recipe.
         self._patch(monkeypatch)
         batch = tmp_path / "resign.sh"
-        out = _run(monkeypatch, capsys, "--signer", self.SIGNER_FPR,
-                   "--batch-file", str(batch), expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            self.SIGNER_FPR,
+            "--batch-file",
+            str(batch),
+            expect_exit=1,
+        )
         assert "--quick-sign-key" in out.out
 
 
@@ -931,17 +1006,22 @@ class TestArgHandling:
         gnupghome = tmp_path / "g"
         gnupghome.mkdir(mode=0o700)
         out = _run(
-            monkeypatch, capsys,
-            "--signer", "not-a-fingerprint",
-            gnupghome=gnupghome, expect_exit=2,
+            monkeypatch,
+            capsys,
+            "--signer",
+            "not-a-fingerprint",
+            gnupghome=gnupghome,
+            expect_exit=2,
         )
         assert "invalid fingerprint" in out.err
 
     def test_invalid_target_fpr_short(self, monkeypatch, capsys):
         # Short key ID (16 hex) fails before any gpg call.
         out = _run(
-            monkeypatch, capsys,
-            "--target-fpr", "ABCDEF0123456789",
+            monkeypatch,
+            capsys,
+            "--target-fpr",
+            "ABCDEF0123456789",
             expect_exit=2,
         )
         assert "invalid --target-fpr" in out.err
@@ -960,20 +1040,38 @@ class TestArgHandling:
 
 
 def _gpg_env(gnupghome):
-    return {"GNUPGHOME": str(gnupghome), "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    return {
+        "GNUPGHOME": str(gnupghome),
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+    }
 
 
 def _gen_key(gpg, gnupghome, uid):
     """Generate a key and return its fingerprint."""
     env = _gpg_env(gnupghome)
     subprocess.run(  # noqa: S603
-        [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
-         "--quick-generate-key", uid, "default", "default", "1y"],
-        env=env, check=True, capture_output=True,
+        [
+            gpg,
+            "--batch",
+            "--pinentry-mode",
+            "loopback",
+            "--passphrase",
+            "",
+            "--quick-generate-key",
+            uid,
+            "default",
+            "default",
+            "1y",
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
     )
     res = subprocess.run(  # noqa: S603
         [gpg, "--with-colons", "--list-keys", uid],
-        env=env, check=True, capture_output=True,
+        env=env,
+        check=True,
+        capture_output=True,
     )
     for line in res.stdout.decode().splitlines():
         f = line.split(":")
@@ -1002,7 +1100,9 @@ def sha256_signed_ring(two_key_ring):
     gpg = shutil.which("gpg")
     subprocess.run(  # noqa: S603
         [gpg, "--cert-digest-algo", "SHA256", "--quick-sign-key", target_fpr],
-        env=_gpg_env(gnupghome), check=True, capture_output=True,
+        env=_gpg_env(gnupghome),
+        check=True,
+        capture_output=True,
     )
     return gnupghome, certifier_fpr, target_fpr
 
@@ -1019,75 +1119,144 @@ def sha1_signed_ring(two_key_ring):
     gnupghome, certifier_fpr, target_fpr = two_key_ring
     gpg = shutil.which("gpg")
     proc = subprocess.run(  # noqa: S603
-        [gpg, "--allow-weak-key-signatures", "--cert-digest-algo", "SHA1",
-         "--quick-sign-key", target_fpr],
-        env=_gpg_env(gnupghome), capture_output=True,
+        [
+            gpg,
+            "--allow-weak-key-signatures",
+            "--cert-digest-algo",
+            "SHA1",
+            "--quick-sign-key",
+            target_fpr,
+        ],
+        env=_gpg_env(gnupghome),
+        capture_output=True,
     )
     if proc.returncode != 0:
-        pytest.skip("gpg on this system refuses to create SHA-1 certifications even with --allow-weak-key-signatures")
+        pytest.skip(
+            "gpg on this system refuses to create SHA-1 certifications even with --allow-weak-key-signatures"
+        )
     return gnupghome, certifier_fpr, target_fpr
 
 
 class TestCleanRing:
     def test_exits_zero_when_all_strong(self, sha256_signed_ring, monkeypatch, capsys):
         gnupghome, certifier_fpr, _ = sha256_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=0)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=0,
+        )
         assert "[ OK ]" in out.out
         assert "All your certifications" in out.out
 
-    def test_verify_exits_zero_when_all_strong(self, sha256_signed_ring, monkeypatch, capsys):
+    def test_verify_exits_zero_when_all_strong(
+        self, sha256_signed_ring, monkeypatch, capsys
+    ):
         gnupghome, certifier_fpr, _ = sha256_signed_ring
-        out = _run(monkeypatch, capsys, "--verify", "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=0)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--verify",
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=0,
+        )
         assert "All your certifications" in out.out
 
     def test_no_recipe_when_clean(self, sha256_signed_ring, monkeypatch, capsys):
         gnupghome, certifier_fpr, _ = sha256_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=0)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=0,
+        )
         assert "To re-sign" not in out.out
 
 
 class TestSha1Detection:
     def test_sha1_cert_flagged_weak(self, sha1_signed_ring, monkeypatch, capsys):
         gnupghome, certifier_fpr, _ = sha1_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=1,
+        )
         assert "[WEAK]" in out.out
         assert "SHA1" in out.out
 
-    def test_sha1_recipe_contains_force_sign_and_sha512(self, sha1_signed_ring, monkeypatch, capsys):
+    def test_sha1_recipe_contains_force_sign_and_sha512(
+        self, sha1_signed_ring, monkeypatch, capsys
+    ):
         gnupghome, certifier_fpr, target_fpr = sha1_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=1,
+        )
         assert "--force-sign-key" in out.out
         assert "--cert-digest-algo SHA512" in out.out
         assert "--quick-sign-key" in out.out
         # Full target FPR must appear in the recipe.
         assert target_fpr.upper() in out.out.upper()
 
-    def test_recipe_comment_has_uid_and_date(self, sha1_signed_ring, monkeypatch, capsys):
+    def test_recipe_comment_has_uid_and_date(
+        self, sha1_signed_ring, monkeypatch, capsys
+    ):
         gnupghome, certifier_fpr, _ = sha1_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=1,
+        )
         # A comment line immediately before the gpg command must include the
         # target's primary UID and an ISO date in "# ..., originally signed on YYYY-MM-DD" form.
         import re as _re
+
         assert _re.search(r"# .+, originally signed on \d{4}-\d{2}-\d{2}", out.out)
 
     def test_verify_exits_one_when_weak(self, sha1_signed_ring, monkeypatch, capsys):
         gnupghome, certifier_fpr, _ = sha1_signed_ring
-        out = _run(monkeypatch, capsys, "--verify", "--signer", certifier_fpr,
-                   gnupghome=gnupghome, expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--verify",
+            "--signer",
+            certifier_fpr,
+            gnupghome=gnupghome,
+            expect_exit=1,
+        )
         assert "[WEAK]" in out.out
         assert "To re-sign" not in out.out  # recipe suppressed in --verify mode
 
-    def test_target_fpr_filter_isolates_one_key(self, sha1_signed_ring, monkeypatch, capsys):
+    def test_target_fpr_filter_isolates_one_key(
+        self, sha1_signed_ring, monkeypatch, capsys
+    ):
         gnupghome, certifier_fpr, target_fpr = sha1_signed_ring
-        out = _run(monkeypatch, capsys, "--signer", certifier_fpr,
-                   "--target-fpr", target_fpr,
-                   gnupghome=gnupghome, expect_exit=1)
+        out = _run(
+            monkeypatch,
+            capsys,
+            "--signer",
+            certifier_fpr,
+            "--target-fpr",
+            target_fpr,
+            gnupghome=gnupghome,
+            expect_exit=1,
+        )
         # Only one key in output.
         assert out.out.count("[WEAK]") == 1
         assert target_fpr[-16:].upper() in out.out.upper()

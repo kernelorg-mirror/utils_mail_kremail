@@ -58,8 +58,10 @@ def _key_listing(homedir, fpr):
     """
     cmd = [
         "gpg",
-        "--homedir", homedir,
-        "--list-options", "no-show-uid-validity",
+        "--homedir",
+        homedir,
+        "--list-options",
+        "no-show-uid-validity",
         "--list-keys",
         "--fingerprint",
         "--with-subkey-fingerprints",
