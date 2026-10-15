@@ -218,7 +218,7 @@ def _load_pgp_certs(keydir):
     public-only copy share a fingerprint the secret-bearing one wins
     (it's a strict superset of the public-only one).
     """
-    certs = {}
+    certs: dict[str, Cert] = {}
     if not keydir.is_dir():
         return certs
     for path in sorted(keydir.iterdir()):

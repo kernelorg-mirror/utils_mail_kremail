@@ -96,7 +96,7 @@ _RSA_ALGOS = {1, 2, 3}
 MIN_RSA_BITS = 2048
 
 
-def _die(msg) -> NoReturn:
+def _die(msg: str) -> NoReturn:
     print("error: %s" % msg, file=sys.stderr)
     sys.exit(2)
 
@@ -230,7 +230,7 @@ def _parse_keyring_sigs(output):
 
         elif rec == "fpr":
             fp = fields[9] if len(fields) > 9 else ""
-            if awaiting_primary_fpr and fp:
+            if current is not None and awaiting_primary_fpr and fp:
                 current["primary_fpr"] = fp
                 current["primary_keyid"] = fp[-16:]
                 awaiting_primary_fpr = False

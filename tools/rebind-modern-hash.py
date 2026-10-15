@@ -42,7 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import NoReturn
+from typing import Any, NoReturn
 
 # OpenPGP fingerprints are 40 hex chars (V4) or 64 hex chars (V5).
 # We accept either, with optional 0x prefix and embedded whitespace
@@ -87,7 +87,7 @@ TAG_SKIP = "[SKIP]"
 SKIP_VALIDITIES = {"r": "revoked", "e": "expired", "i": "invalid"}
 
 
-def _die(msg) -> NoReturn:
+def _die(msg: str) -> NoReturn:
     print("error: %s" % msg, file=sys.stderr)
     sys.exit(2)
 
@@ -203,8 +203,8 @@ def _parse_list_sigs(output):
     """
     primary_fpr = None
     primary_keyid = None
-    items = []
-    current = None
+    items: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
     awaiting_subkey_fpr = False
     uid_idx = 0
     subkey_idx = 0

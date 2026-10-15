@@ -1081,11 +1081,17 @@ def _gen_key(gpg, gnupghome, uid):
 
 
 @pytest.fixture
-def two_key_ring(tmp_path):
-    """Temp GNUPGHOME with a certifier key and a target key."""
+def gpg_bin():
     gpg = shutil.which("gpg")
     if gpg is None:
         pytest.skip("gpg not available")
+    return gpg
+
+
+@pytest.fixture
+def two_key_ring(tmp_path, gpg_bin):
+    """Temp GNUPGHOME with a certifier key and a target key."""
+    gpg = gpg_bin
     gnupghome = tmp_path / "gnupghome"
     gnupghome.mkdir(mode=0o700)
     certifier_fpr = _gen_key(gpg, gnupghome, "Certifier <certifier@test.invalid>")
@@ -1094,10 +1100,10 @@ def two_key_ring(tmp_path):
 
 
 @pytest.fixture
-def sha256_signed_ring(two_key_ring):
+def sha256_signed_ring(two_key_ring, gpg_bin):
     """two_key_ring with target signed by certifier using SHA256."""
     gnupghome, certifier_fpr, target_fpr = two_key_ring
-    gpg = shutil.which("gpg")
+    gpg = gpg_bin
     subprocess.run(  # noqa: S603
         [gpg, "--cert-digest-algo", "SHA256", "--quick-sign-key", target_fpr],
         env=_gpg_env(gnupghome),
@@ -1108,7 +1114,7 @@ def sha256_signed_ring(two_key_ring):
 
 
 @pytest.fixture
-def sha1_signed_ring(two_key_ring):
+def sha1_signed_ring(two_key_ring, gpg_bin):
     """two_key_ring with target signed by certifier using SHA1.
 
     Modern gpg blocks SHA-1 third-party key signatures by default; the
@@ -1117,7 +1123,7 @@ def sha1_signed_ring(two_key_ring):
     gpg >= 2.2 that still has the flag at all).
     """
     gnupghome, certifier_fpr, target_fpr = two_key_ring
-    gpg = shutil.which("gpg")
+    gpg = gpg_bin
     proc = subprocess.run(  # noqa: S603
         [
             gpg,

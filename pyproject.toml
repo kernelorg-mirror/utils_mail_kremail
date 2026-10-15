@@ -115,6 +115,7 @@ module = [
     "ruamel.*",
     "pysequoia.*",
     "inotify_simple",
+    "yaml",
 ]
 ignore_missing_imports = true
 
