@@ -604,6 +604,39 @@ class TestCheckKeyEncryption:
             gc._check_key_encryption(sequoia_env["sub_cert"], "subscriber@example.com")
 
 
+class TestSha1OnlyCert:
+    """
+    A real gpg-made cert whose bindings are all SHA-1. Unlike the
+    _PolicyFilteredCert mock, Cert.user_ids and Cert.expiration raise
+    RuntimeError here, and encrypt() refuses the cert outright.
+    """
+
+    def _setup(self, sequoia_env, sha1_cert, addr):
+        cert = Cert.from_bytes(sha1_cert)
+        certs = dict(sequoia_env["certs"])
+        certs[cert.fingerprint] = cert
+        gc = _make_openpgp_crypt(
+            sequoia_env["cfg"], sequoia_env["list_account"], certs, checkkey=False
+        )
+        return gc, FakeAccount(addr, fingerprint=cert.fingerprint)
+
+    def test_check_key_reports_rebind(self, sequoia_env, sha1_cert, capsys):
+        gc, account = self._setup(sequoia_env, sha1_cert, "legacy@example.com")
+        with pytest.raises(
+            KremailOpenPGPKeyException, match="no encryption-capable subkey"
+        ):
+            gc.check_key(account)
+        assert "weak binding signature" in capsys.readouterr().out
+
+    def test_check_key_uid_mismatch_lists_packet_uids(self, sequoia_env, sha1_cert):
+        gc, account = self._setup(sequoia_env, sha1_cert, "stranger@example.com")
+        with pytest.raises(
+            KremailOpenPGPKeyException, match="not in OpenPGP key"
+        ) as exc:
+            gc.check_key(account)
+        assert "Legacy <legacy@example.com>" in str(exc.value)
+
+
 # --- Encrypt/decrypt round-trip tests ---
 
 

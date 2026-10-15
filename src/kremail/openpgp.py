@@ -88,6 +88,21 @@ def _all_user_ids(cert):
     ]
 
 
+def _policy_user_ids(cert):
+    """Return the policy-valid UID strings on the cert.
+
+    When the primary key itself has no policy-valid binding signature
+    (every self-signature SHA-1), Cert.user_ids raises RuntimeError
+    rather than returning an empty list. Such a cert has no
+    policy-valid UIDs, so return [] and let the packet-level fallback
+    (_all_user_ids) match the address.
+    """
+    try:
+        return [str(u) for u in cert.user_ids]
+    except RuntimeError:
+        return []
+
+
 def _load_certs_from_dir(keydir):
     """Load all certificates from .asc files in a directory.
 
@@ -145,8 +160,9 @@ class openpgp_crypt:
                 return maddr in uid_low
             return uid_low == addr.lower()
 
-        for uid in cert.user_ids:
-            if _addr_matches(str(uid)):
+        strong_uids = _policy_user_ids(cert)
+        for uid in strong_uids:
+            if _addr_matches(uid):
                 return
 
         # The address wasn't found in the policy-validated UID list, but
@@ -155,11 +171,7 @@ class openpgp_crypt:
         # legacy GnuPG keys). Fall back to the raw packet view: matching
         # there is enough for a configuration sanity check, since the
         # actual trust anchor is the configured fingerprint.
-        legacy_uids = [
-            uid
-            for uid in _all_user_ids(cert)
-            if uid not in (str(u) for u in cert.user_ids)
-        ]
+        legacy_uids = [uid for uid in _all_user_ids(cert) if uid not in strong_uids]
         for uid_str in legacy_uids:
             if _addr_matches(uid_str):
                 print(
@@ -170,7 +182,7 @@ class openpgp_crypt:
                 )
                 return
 
-        uids = " ".join(str(u) for u in cert.user_ids)
+        uids = " ".join(strong_uids)
         if legacy_uids:
             uids += "  (plus weakly-bound: %s)" % " ".join(legacy_uids)
         txt = "Account address/alias %s" % addr
@@ -181,7 +193,13 @@ class openpgp_crypt:
         print(txt)
 
     def _check_key_expiry(self, cert, addr):
-        exp = cert.expiration
+        try:
+            exp = cert.expiration
+        except RuntimeError:
+            # Same SHA-1-only primary binding as in _policy_user_ids:
+            # expiry can't be evaluated under StandardPolicy, and the
+            # encryption probe reports this cert with a rebind hint.
+            return
         if not exp:
             return
         import datetime
