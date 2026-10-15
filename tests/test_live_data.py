@@ -54,6 +54,7 @@ def openpgp_backend(list_key):
 
     class Cfg:
         keydir = "/nonexistent"
+        private_keydir = "/nonexistent"
         sign = False
         armor = True
 
