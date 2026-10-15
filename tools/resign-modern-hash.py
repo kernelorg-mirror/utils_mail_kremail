@@ -866,6 +866,14 @@ def main():
 
     if not weak_keys:
         print("All your certifications in this keyring use modern hash algorithms.")
+        # An all-OK here was being read as "my key is fine", which this
+        # tool never checks; point at the keyholder-side sibling.
+        print(
+            "\nThis only covers your signatures on other people's keys. To check\n"
+            "your own key's self-signatures, run rebind-modern-hash.py (next to\n"
+            "this script):\n"
+            "  rebind-modern-hash.py --fpr %s" % signer_fpr.upper()
+        )
         sys.exit(0)
 
     n_weak = len(weak_keys)

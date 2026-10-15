@@ -47,6 +47,11 @@ TAG_SKIP = "[SKIP]"
 # and exception text are never parsed as markup.
 TAG_COLORS = {TAG_OK: "32", TAG_WARN: "33", TAG_FAIL: "31", TAG_SKIP: "35"}
 
+# Name the tool outright: "rebind with a modern hash" alone sent keyholders
+# to resign-modern-hash.py, which fixes their signatures on *other* keys
+# and reports all-OK while their own key stays broken.
+REBIND_HINT = "keyholder must run tools/rebind-modern-hash.py on their own key"
+
 # Same regex kremail.mail uses for subscriber addresses; keep them in
 # lockstep so this tool catches exactly what the daemon would refuse.
 RE_EMAIL = re.compile(r"^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$")
@@ -204,8 +209,7 @@ def _cert_can_encrypt(cert):
             return False, "encryption probe failed: %s" % ex
         return False, (
             "no encryption-capable subkey with a policy-valid binding "
-            "signature (typically SHA-1); ask the keyholder to rebind "
-            "their encryption subkey with a modern hash"
+            "signature (typically SHA-1); %s" % REBIND_HINT
         )
     return True, ""
 
@@ -456,8 +460,8 @@ def _check_openpgp(sub, certs):
     if weak_addrs:
         return (
             TAG_WARN,
-            "OpenPGP (UID matched only via weak binding signature for %s; "
-            "ask the keyholder to rebind)" % ", ".join(weak_addrs),
+            "OpenPGP (UID matched only via weak binding signature for %s; %s)"
+            % (", ".join(weak_addrs), REBIND_HINT),
         )
     return TAG_OK, "OpenPGP"
 

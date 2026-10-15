@@ -1156,6 +1156,8 @@ class TestCleanRing:
         )
         assert "[ OK ]" in out.out
         assert "All your certifications" in out.out
+        # All-OK says nothing about the signer's own key; point there.
+        assert "rebind-modern-hash.py --fpr %s" % certifier_fpr.upper() in out.out
 
     def test_verify_exits_zero_when_all_strong(
         self, sha256_signed_ring, monkeypatch, capsys

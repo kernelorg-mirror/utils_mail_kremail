@@ -286,7 +286,7 @@ subscribers:
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
         assert "[FAIL] dan@example.com" in out.out
         assert "no encryption-capable subkey" in out.out
-        assert "rebind" in out.out
+        assert "tools/rebind-modern-hash.py" in out.out
 
     def _sha1_listdir(self, tmp_path, sha1_cert, addr):
         cert = Cert.from_bytes(sha1_cert)
@@ -314,7 +314,29 @@ subscribers:
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
         assert "[FAIL] legacy@example.com" in out.out
         assert "no encryption-capable subkey" in out.out
-        assert "rebind" in out.out
+        assert "tools/rebind-modern-hash.py" in out.out
+
+    def test_weak_uid_match_warns_with_rebind_tool(self, tmp_path, monkeypatch, capsys):
+        # A cert whose UID binding is weak but whose encryption subkey is
+        # fine can't be built with pysequoia or gpg, so force the weak
+        # match on an otherwise healthy cert.
+        cert = _generate_pgp("Wanda <wanda@example.com>")
+        listdir = tmp_path / "mylist"
+        listdir.mkdir()
+        _write_pgp(listdir / ".pgpkeys", cert)
+        (listdir / "list.yaml").write_text(
+            f"""
+subscribers:
+ wanda@example.com:
+  name: Wanda
+  enabled: True
+  fingerprint: '{cert.fingerprint.upper()}'
+"""
+        )
+        monkeypatch.setattr(sanity, "_addr_in_cert", lambda cert, addr: "weak")
+        out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
+        assert "[WARN] wanda@example.com" in out.out
+        assert "tools/rebind-modern-hash.py" in out.out
 
     def test_sha1_only_cert_uid_mismatch_lists_packet_uids(
         self, sha1_cert, tmp_path, monkeypatch, capsys
