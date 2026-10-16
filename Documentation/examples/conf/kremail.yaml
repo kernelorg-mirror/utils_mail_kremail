@@ -95,8 +95,8 @@ lists:
 
   # The list account itself
   listaccount:
-   list1@list.domain:
-    name:          list1
+   list2@list.domain:
+    name:          list2
     fingerprint:   40_CHARACTER_PGP_FINGERPRINT
 
   # The list admins
