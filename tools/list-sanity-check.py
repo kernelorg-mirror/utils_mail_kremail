@@ -528,10 +528,16 @@ def _use_color():
     return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
-def _print_result(tag, addr, detail):
+def _label(sub):
+    # Names let admins share the report with people who don't know
+    # every subscriber's address by heart; list.yaml requires them.
+    return "%s <%s>" % (sub.name, sub.addr)
+
+
+def _print_result(tag, sub, width, detail):
     if _use_color():
         tag = "\033[%sm%s\033[0m" % (TAG_COLORS[tag], tag)
-    print("%s %-40s %s" % (tag, addr, detail))
+    print("%s %-*s %s" % (tag, width, _label(sub), detail))
 
 
 def _die(msg):
@@ -677,6 +683,9 @@ def main():
     print()
 
     n_ok = n_warn = n_skip = n_fail = 0
+    # Names vary too much for a fixed column; size it to the longest
+    # label, counting every subscriber so --quiet doesn't shift it.
+    width = max((len(_label(s)) for s in subs.values()), default=0)
     # Sorted output gives a stable, scannable column.
     for addr in sorted(subs):
         sub = subs[addr]
@@ -690,17 +699,17 @@ def main():
         if tag == TAG_OK:
             n_ok += 1
             if not args.quiet:
-                _print_result(tag, addr, detail)
+                _print_result(tag, sub, width, detail)
         elif tag == TAG_WARN:
             n_warn += 1
-            _print_result(tag, addr, detail)
+            _print_result(tag, sub, width, detail)
         elif tag == TAG_SKIP:
             n_skip += 1
             if not args.quiet:
-                _print_result(tag, addr, detail)
+                _print_result(tag, sub, width, detail)
         else:
             n_fail += 1
-            _print_result(tag, addr, detail)
+            _print_result(tag, sub, width, detail)
 
     if updated:
         print()
@@ -710,7 +719,7 @@ def main():
                 rel = path.relative_to(listdir)
             except ValueError:
                 rel = path
-            print("  %s  (%s)" % (rel, addr))
+            print("  %s  (%s)" % (rel, _label(subs[addr])))
 
     if imported:
         print()
@@ -720,7 +729,7 @@ def main():
                 rel = path.relative_to(listdir)
             except ValueError:
                 rel = path
-            print("  %s  (%s)" % (rel, addr))
+            print("  %s  (%s)" % (rel, _label(subs[addr])))
 
     print()
     print(

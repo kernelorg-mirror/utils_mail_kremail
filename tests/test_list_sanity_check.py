@@ -225,7 +225,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
-        assert "[ OK ] alice@example.com" in out.out
+        assert "[ OK ] Alice <alice@example.com>" in out.out
         assert "1 ok" in out.out
 
     def test_missing_key_fails(self, tmp_path, monkeypatch, capsys):
@@ -245,7 +245,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] bob@example.com" in out.out
+        assert "[FAIL] Bob <bob@example.com>" in out.out
         assert "No public key found" in out.out
 
     def test_expired_key_fails(self, tmp_path, monkeypatch, capsys):
@@ -263,7 +263,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] carol@example.com" in out.out
+        assert "[FAIL] Carol <carol@example.com>" in out.out
         assert "expired" in out.out
 
     def test_no_usable_encryption_subkey_fails(self, tmp_path, monkeypatch, capsys):
@@ -284,7 +284,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] dan@example.com" in out.out
+        assert "[FAIL] Dan <dan@example.com>" in out.out
         assert "no encryption-capable subkey" in out.out
         assert "tools/rebind-modern-hash.py" in out.out
 
@@ -312,7 +312,7 @@ subscribers:
         # verdict rather than dying with a traceback.
         listdir = self._sha1_listdir(tmp_path, sha1_cert, "legacy@example.com")
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] legacy@example.com" in out.out
+        assert "[FAIL] Legacy <legacy@example.com>" in out.out
         assert "no encryption-capable subkey" in out.out
         assert "tools/rebind-modern-hash.py" in out.out
 
@@ -335,7 +335,7 @@ subscribers:
         )
         monkeypatch.setattr(sanity, "_addr_in_cert", lambda cert, addr: "weak")
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
-        assert "[WARN] wanda@example.com" in out.out
+        assert "[WARN] Wanda <wanda@example.com>" in out.out
         assert "tools/rebind-modern-hash.py" in out.out
 
     def test_sha1_only_cert_uid_mismatch_lists_packet_uids(
@@ -345,7 +345,7 @@ subscribers:
         # back to the raw UID packets instead of claiming "(none)".
         listdir = self._sha1_listdir(tmp_path, sha1_cert, "other@example.com")
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] other@example.com" in out.out
+        assert "[FAIL] Legacy <other@example.com>" in out.out
         assert "Legacy <legacy@example.com>" in out.out
         assert "(none)" not in out.out
 
@@ -367,7 +367,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] wrong@example.com" in out.out
+        assert "[FAIL] Wrong <wrong@example.com>" in out.out
         assert "not in OpenPGP key" in out.out
 
 
@@ -387,7 +387,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
-        assert "[ OK ] erin@example.com" in out.out
+        assert "[ OK ] Erin <erin@example.com>" in out.out
         assert "S/MIME" in out.out
 
     def test_missing_smime_cert_fails(self, tmp_path, monkeypatch, capsys):
@@ -404,7 +404,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] fred@example.com" in out.out
+        assert "[FAIL] Fred <fred@example.com>" in out.out
         assert "not loadable" in out.out
 
     def test_expired_smime_cert_fails(self, tmp_path, monkeypatch, capsys):
@@ -426,7 +426,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] gus@example.com" in out.out
+        assert "[FAIL] Gus <gus@example.com>" in out.out
         assert "expired" in out.out
 
     def test_smime_email_mismatch_fails(self, tmp_path, monkeypatch, capsys):
@@ -445,7 +445,7 @@ subscribers:
 """
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] henry@example.com" in out.out
+        assert "[FAIL] Henry <henry@example.com>" in out.out
         assert "not matching" in out.out
 
 
@@ -464,7 +464,7 @@ subscribers:
 """,
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
-        assert "[SKIP] sleep@example.com" in out.out
+        assert "[SKIP] Sleeper <sleep@example.com>" in out.out
         assert "disabled" in out.out
 
     def test_transport_subscriber_skipped(self, tmp_path, monkeypatch, capsys):
@@ -481,7 +481,7 @@ subscribers:
 """,
         )
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
-        assert "[SKIP] trans@example.com" in out.out
+        assert "[SKIP] Transport <trans@example.com>" in out.out
         assert "transport" in out.out
 
 
@@ -509,7 +509,7 @@ subscribers:
         out = _run(monkeypatch, capsys, "--quiet", str(listdir), expect_exit=1)
         # OK line suppressed, FAIL line still shown.
         assert "iris@example.com" not in out.out
-        assert "[FAIL] joe@example.com" in out.out
+        assert "[FAIL] Joe <joe@example.com>" in out.out
 
 
 @pytest.fixture
@@ -602,11 +602,12 @@ subscribers:
         keypath = listdir / ".pgpkeys" / ("%s.asc" % fpr)
         assert keypath.is_file()
         # Subscriber check now passes, with the auto-import annotation.
-        assert "[ OK ] demo@example.com" in out.out
+        assert "[ OK ] Demo <demo@example.com>" in out.out
         assert "(auto-imported)" in out.out
         # Footer reminds the admin to git add.
         assert "Auto-imported keys" in out.out
         assert "git add" in out.out
+        assert "(Demo <demo@example.com>)" in out.out
 
     def test_no_auto_import_without_flag(
         self, gpg_keyring_with_demo_key, tmp_path, monkeypatch, capsys
@@ -619,7 +620,7 @@ subscribers:
         monkeypatch.setenv("GNUPGHOME", str(gnupghome))
         listdir = self._make_listdir(tmp_path, "demo@example.com", fpr)
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=1)
-        assert "[FAIL] demo@example.com" in out.out
+        assert "[FAIL] Demo <demo@example.com>" in out.out
         assert "(auto-imported)" not in out.out
         assert "Auto-imported keys" not in out.out
         # No .pgpkeys/ should have been created.
@@ -643,7 +644,7 @@ subscribers:
             str(listdir),
             expect_exit=1,
         )
-        assert "[FAIL] ghost@example.com" in out.out
+        assert "[FAIL] Demo <ghost@example.com>" in out.out
         assert "Auto-imported keys" not in out.out
         keydir = listdir / ".pgpkeys"
         assert not keydir.exists() or list(keydir.iterdir()) == []
@@ -684,6 +685,43 @@ subscribers:
         assert "1 failed" in out.out
 
 
+class TestLayout:
+    @pytest.mark.parametrize("quiet", [False, True])
+    def test_detail_column_fits_longest_label(
+        self, quiet, tmp_path, monkeypatch, capsys
+    ):
+        # The disabled subscriber's line is hidden under --quiet, but
+        # its long label must still set the column so the layout stays
+        # the same with and without the flag.
+        long_label = "Somebody With A Rather Long Name <long@example.com>"
+        listdir = _make_listdir(
+            tmp_path,
+            """
+subscribers:
+ al@example.com:
+  name: Al
+  enabled: True
+  fingerprint: '0000111122223333444455556666777788889999'
+
+ long@example.com:
+  name: Somebody With A Rather Long Name
+  enabled: False
+""",
+        )
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        args = ["--quiet"] if quiet else []
+        out = _run(monkeypatch, capsys, *args, str(listdir), expect_exit=1)
+        rows = [line for line in out.out.splitlines() if line.startswith("[")]
+        detail_col = len("[FAIL] ") + len(long_label) + 1
+        fail_row = next(r for r in rows if r.startswith("[FAIL] Al <al@example.com> "))
+        assert fail_row[detail_col:].startswith("OpenPGP: No public key found")
+        if quiet:
+            assert len(rows) == 1
+        else:
+            skip_row = next(r for r in rows if r.startswith("[SKIP] "))
+            assert skip_row == "[SKIP] %s disabled" % long_label
+
+
 class TestColor:
     @pytest.mark.parametrize(
         ("isatty", "no_color", "colored"),
@@ -716,7 +754,7 @@ subscribers:
             monkeypatch.setenv("NO_COLOR", no_color)
         out = _run(monkeypatch, capsys, str(listdir), expect_exit=0)
         if colored:
-            assert "\033[32m[ OK ]\033[0m alice@example.com" in out.out
+            assert "\033[32m[ OK ]\033[0m Alice <alice@example.com>" in out.out
         else:
             assert "\033[" not in out.out
-            assert "[ OK ] alice@example.com" in out.out
+            assert "[ OK ] Alice <alice@example.com>" in out.out
