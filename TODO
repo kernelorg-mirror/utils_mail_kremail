@@ -1,7 +1,5 @@
 Non-comprehensive todo list:
 
-- Add Python setup.py
-
 - Add Debian/RPM packaging
 
 - Write a proper service file
