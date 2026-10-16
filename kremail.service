@@ -6,7 +6,7 @@ ConditionPathExists=/home/kremail/kremail/kremail.yaml
 [Service]
 Type=simple
 User=kremail
-WorkDir=~/kremail
+WorkingDirectory=/home/kremail/kremail
 ExecStart=/usr/bin/kremail-daemon -v /home/kremail/kremail/kremail.yaml
 ExecReload=/bin/kill -HUP $MAINPID
 [Install]
