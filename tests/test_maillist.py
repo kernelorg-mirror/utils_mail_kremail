@@ -720,9 +720,8 @@ class TestDecryptFailureNotice:
     def test_notice_failure_is_logged_not_fatal(self, ml_env, capsys, monkeypatch):
         """A broken notice must not hide the decryption failure itself.
 
-        The notice is sent from an error path. If sending it raised, the
-        whole mail run would abort before the admins get the log, and
-        they would learn about neither problem.
+        If the exception escaped, process_mail() would skip handle_log(),
+        and the admins would learn about neither problem.
         """
         ml = ml_env["ml"]
         self._plaintext_delivery(ml_env, "subscribers", "sub1@example.com")
@@ -730,7 +729,7 @@ class TestDecryptFailureNotice:
         dest = destination(False, ml_env["subscribers"])
 
         def boom(*args, **kwargs):
-            raise OSError("smtp down")
+            raise RuntimeError("notice bug")
 
         monkeypatch.setattr(ml, "send_encrypted_mail", boom)
         ml_env["log"].warnings = ""
@@ -740,7 +739,7 @@ class TestDecryptFailureNotice:
         warnings = ml_env["log"].warnings
         assert "Failed to decrypt incoming" in warnings
         assert "Failed to send decrypt failure notice" in warnings
-        assert "smtp down" in warnings
+        assert "notice bug" in warnings
         ml_env["log"].warnings = ""
 
 

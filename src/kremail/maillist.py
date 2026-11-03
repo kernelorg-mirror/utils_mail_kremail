@@ -415,8 +415,8 @@ class maillist:
         except Exception as ex:
             txt = "Failed to decrypt incoming %s to %s\n" % (msgid, msgto)
             self.logger.log_exception(txt, ex)
-            # The notice is a courtesy. A failure to send it must not
-            # abort the run, or the admins never get this log either.
+            # The notice is a courtesy. If sending it fails, the admins
+            # must still get the report about the decryption failure.
             try:
                 self.send_decrypt_failure_notice(msg, msgfrom, ex)
             except Exception as nex:
