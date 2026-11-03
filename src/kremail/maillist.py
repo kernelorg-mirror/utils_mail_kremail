@@ -7,6 +7,7 @@
 import mailbox
 import os
 import re
+import smtplib
 from email.utils import formatdate, getaddresses, parseaddr
 
 from flufl.bounce import all_failures
@@ -190,6 +191,14 @@ class maillist:
                 self.logger.log_warn(txt)
                 account.enabled = False
                 self.tracking.freeze_account(account)
+
+        except smtplib.SMTPRecipientsRefused as ex:
+            # Only this one address is affected, so keep delivering to the
+            # others. Wider SMTP failures must still propagate: if they
+            # were caught, the mail file would be deleted although no one
+            # got the mail.
+            txt = "SMTP refused recipient %s" % (account.addr)
+            self.logger.log_exception(txt, ex)
 
     def prepare_mail_msg(self, txt):
         """

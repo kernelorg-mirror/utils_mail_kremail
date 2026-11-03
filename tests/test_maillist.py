@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 import os
+import smtplib
 
 import pytest
 from pysequoia import Cert
 from pysequoia import encrypt as sq_encrypt
 
+import kremail.mail
 from kremail.config import (
     accounts_config,
     destination,
@@ -231,6 +233,29 @@ def _make_msg(
         "\n"
         "%s" % (from_addr, to_addr, subject, from_addr, body)
     )
+
+
+@pytest.fixture
+def refusing_smtp(ml_env, monkeypatch):
+    """Return a function that makes the local MTA refuse one address.
+
+    The function returns the list of addresses the MTA accepted, in the
+    order the list sent to them.
+    """
+
+    def refuse(refused_addr):
+        delivered = []
+
+        def fake_send_smtp(msg, to, sender):
+            if to == refused_addr:
+                raise smtplib.SMTPRecipientsRefused({to: (550, b"No such user")})
+            delivered.append(to)
+
+        monkeypatch.setattr(kremail.mail, "send_smtp", fake_send_smtp)
+        ml_env["ml"].use_smtp = True
+        return delivered
+
+    return refuse
 
 
 # --- mangle_from tests ---
@@ -558,6 +583,27 @@ class TestProcessMail:
         assert "To: legacy@example.com" not in out
         assert legacy.enabled is False
         assert ml.tracking.get_state(legacy) == "FROZEN"
+
+    def test_refused_recipient_others_delivered(self, ml_env, refusing_smtp):
+        """The MTA refusing one subscriber must not stop delivery to the rest.
+
+        sub1 comes first, so a regression that aborts the recipient loop
+        shows up as sub2 missing its copy. The admins must hear about the
+        refused address.
+        """
+        delivered = refusing_smtp("sub1@example.com")
+        ml = ml_env["ml"]
+        ml_env["log"].warnings = ""
+
+        msg = self._encrypt_to_list(ml_env, _make_msg())
+        dest = destination(False, ml_env["subscribers"])
+        assert ml.do_process_mail(msg, dest) is True
+
+        assert delivered == ["sub2@example.com"]
+        warnings = ml_env["log"].warnings
+        assert "sub1@example.com" in warnings
+        assert "No such user" in warnings
+        ml_env["log"].warnings = ""
 
 
 # --- Notice to senders whose mail could not be decrypted ---
