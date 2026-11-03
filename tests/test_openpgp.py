@@ -13,6 +13,7 @@ from kremail.openpgp import (
     KremailOpenPGPException,
     KremailOpenPGPKeyException,
     KremailOpenPGPLibrePGPException,
+    _advertises_aead,
     _load_certs_from_dir,
     openpgp_crypt,
     openpgp_sender_info,
@@ -229,6 +230,59 @@ class TestLoadCerts:
         gc = openpgp_crypt(cfg, account=None, checkkey=False)
         assert sub_cert.fingerprint in gc.certs
         assert list_cert.fingerprint in gc.certs
+
+
+class TestListKeyAEAD:
+    """Warn when the list key advertises AEAD.
+
+    Unpatched GnuPG 2.4 then encrypts mail to the list with LibrePGP's
+    OCB format, which sequoia can't decrypt. Only some senders hit it,
+    so the admins should hear about it before the first lost mail.
+    """
+
+    def _init_list(self, tmp_path, fpr, armored):
+        keydir = str(tmp_path / "pgpkeys")
+        private_keydir = str(tmp_path / "private_pgpkeys")
+        os.makedirs(keydir)
+        os.makedirs(private_keydir)
+        with open(os.path.join(private_keydir, "list@example.com.asc"), "w") as f:
+            f.write(armored)
+        cfg = FakeOpenPGPConfig(keydir, private_keydir=private_keydir)
+        account = FakeAccount("list@example.com", "List", fingerprint=fpr)
+        return openpgp_crypt(cfg, account)
+
+    def test_aead_list_key_warns(self, tmp_path, gpg_aead_list_key, capsys):
+        key = gpg_aead_list_key
+        self._init_list(tmp_path, key["fpr"], key["secret"])
+        out = capsys.readouterr().out
+        assert "advertises AEAD" in out
+        assert key["fpr"] in out
+
+    def test_sequoia_list_key_is_quiet(self, tmp_path, capsys):
+        """Sequoia keys advertise SEIPDv2 (0x08), which GnuPG 2.4 ignores."""
+        cert = _generate_cert("List <list@example.com>")
+        self._init_list(tmp_path, cert.fingerprint, str(cert.secrets))
+        assert "AEAD" not in capsys.readouterr().out
+
+    def test_fixed_key_with_old_signature_is_quiet(self, gpg_aead_list_key):
+        """Only the newest self-signature counts, like in GnuPG.
+
+        Keyrings and key files often keep the old AEAD self-signature
+        next to the fixed one. Warning about it would make admins chase a
+        problem they already fixed.
+        """
+        old = Cert.from_bytes(gpg_aead_list_key["secret"].encode())
+        fixed = Cert.from_bytes(gpg_aead_list_key["fixed"].encode())
+        merged = fixed.merge(old)
+        sigs = [
+            p
+            for p in pgp_packet.PacketPile.from_bytes(bytes(merged))
+            if p.tag == pgp_packet.Tag.Signature
+            and p.signature_type == pgp_packet.SignatureType.PositiveCertification
+        ]
+        assert len(sigs) == 2, "test needs both the old and the fixed signature"
+        assert _advertises_aead(old)
+        assert not _advertises_aead(merged)
 
 
 # --- Fingerprint case-normalisation tests ---

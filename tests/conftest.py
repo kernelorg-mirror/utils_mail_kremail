@@ -98,3 +98,76 @@ def gpg_ocb_encrypt(tmp_path):
         return res.stdout.decode()
 
     return encrypt
+
+
+@pytest.fixture(scope="session")
+def gpg_aead_list_key(tmp_path_factory):
+    """Return a list key that advertises AEAD, before and after the fix.
+
+    Keys like this are what GnuPG 2.3 and newer make by default, and why
+    some senders' GnuPG 2.4 encrypts list mail with OCB. --compliance=gnupg
+    makes patched GnuPG builds (Debian) add the AEAD preferences too.
+
+    The dict has "fpr", the armored "secret" key with AEAD, and the
+    armored "fixed" public key after the documented setpref fix.
+    Session-scoped because keygen is the slow part. Skipped if gpg isn't
+    on PATH.
+    """
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        pytest.skip("gpg not available")
+    gnupghome = tmp_path_factory.mktemp("aead-gnupghome")
+    gnupghome.chmod(0o700)
+    env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
+    common = [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase", ""]
+    subprocess.run(
+        [
+            *common,
+            "--compliance",
+            "gnupg",
+            "--quick-generate-key",
+            "List <list@example.com>",
+            "default",
+            "default",
+            "never",
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    res = subprocess.run(
+        [*common, "--with-colons", "--list-keys", "list@example.com"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    fpr = next(
+        line.split(":")[9]
+        for line in res.stdout.splitlines()
+        if line.startswith("fpr:")
+    )
+    secret = subprocess.run(
+        [*common, "--armor", "--export-secret-keys", fpr],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    subprocess.run(
+        [*common, "--command-fd", "0", "--edit-key", fpr],
+        input="setpref AES256 AES192 AES128 SHA512 SHA384 SHA256 "
+        "ZLIB BZIP2 ZIP Uncompressed\ny\nsave\n",
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    fixed = subprocess.run(
+        [*common, "--armor", "--export", fpr],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return {"fpr": fpr.lower(), "secret": secret, "fixed": fixed}

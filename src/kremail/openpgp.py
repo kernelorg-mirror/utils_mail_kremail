@@ -108,6 +108,98 @@ def _all_user_ids(cert):
     ]
 
 
+# Signature subpacket type and the LibrePGP feature bit that makes
+# GnuPG 2.4 encrypt with OCB. RFC 9580 reserves 0x02 and uses 0x08
+# (SEIPDv2) instead, which GnuPG 2.4 ignores.
+_SUBPACKET_FEATURES = 30
+_FEATURE_LIBREPGP_AEAD = 0x02
+
+_CERTIFICATION_TYPES = (
+    pgp_packet.SignatureType.GenericCertification,
+    pgp_packet.SignatureType.PersonaCertification,
+    pgp_packet.SignatureType.CasualCertification,
+    pgp_packet.SignatureType.PositiveCertification,
+)
+
+
+def _v4_hashed_subpackets(body):
+    """Yield (type, data) for each hashed subpacket of a v4 signature.
+
+    pysequoia has no accessor for the features subpacket, so parse the
+    raw body (RFC 4880, section 5.2.3). Other versions yield nothing:
+    GnuPG 2.4 can't use v6 keys, and LibrePGP v5 keys are rare.
+    """
+    # Version, signature type, key algorithm, hash algorithm, then the
+    # two-octet length of the hashed subpacket area.
+    if len(body) < 6 or body[0] != 4:
+        return
+    pos = 6
+    end = min(pos + int.from_bytes(body[4:6], "big"), len(body))
+    while pos < end:
+        first = body[pos]
+        if first < 192:
+            length, pos = first, pos + 1
+        elif first < 255:
+            length, pos = ((first - 192) << 8) + body[pos + 1] + 192, pos + 2
+        else:
+            length, pos = int.from_bytes(body[pos + 1 : pos + 5], "big"), pos + 5
+        if length == 0:
+            return
+        # The high bit only marks the subpacket as critical.
+        yield body[pos] & 0x7F, body[pos + 1 : pos + length]
+        pos += length
+
+
+def _is_pref_self_sig(sig, fpr, on_uid):
+    """Check whether GnuPG reads key preferences from @sig.
+
+    These are the primary key's own certifications of a user ID, and its
+    direct key signatures before the first user ID.
+    """
+    if (sig.issuer_fingerprint or "").lower() != fpr:
+        return False
+    if on_uid:
+        return sig.signature_type in _CERTIFICATION_TYPES
+    return sig.signature_type == pgp_packet.SignatureType.DirectKey
+
+
+def _advertises_aead(cert):
+    """Check whether GnuPG 2.4 would encrypt to @cert with OCB.
+
+    GnuPG uses the newest self-signature of each user ID, so only those
+    count, plus the newest direct key signature. Older ones may still
+    have the AEAD bit after the admin fixed the key.
+    """
+    fpr = cert.fingerprint.lower()
+    # Key: "direct" or the user ID the signatures belong to; None after
+    # the first subkey, whose binding signatures carry no preferences.
+    newest: dict[str, pgp_packet.Packet] = {}
+    group: str | None = "direct"
+    for p in pgp_packet.PacketPile.from_bytes(bytes(cert)):
+        if p.tag == pgp_packet.Tag.UserID:
+            group = "uid:%s" % p.user_id
+            continue
+        if p.tag in (pgp_packet.Tag.PublicSubkey, pgp_packet.Tag.SecretSubkey):
+            group = None
+            continue
+        if p.tag != pgp_packet.Tag.Signature or group is None:
+            continue
+        if not _is_pref_self_sig(p, fpr, on_uid=group != "direct"):
+            continue
+        if group not in newest or p.signature_created > newest[group].signature_created:
+            newest[group] = p
+
+    for sig in newest.values():
+        for sptype, data in _v4_hashed_subpackets(sig.body):
+            if (
+                sptype == _SUBPACKET_FEATURES
+                and data
+                and data[0] & _FEATURE_LIBREPGP_AEAD
+            ):
+                return True
+    return False
+
+
 def _policy_user_ids(cert):
     """Return the policy-valid UID strings on the cert.
 
@@ -169,6 +261,23 @@ class openpgp_crypt:
         self._check_key(self.certs, self.account)
         # Verify that the private key is there as well
         self._check_key(self.certs, self.account, private=True)
+        self._check_list_key_aead(self.certs[self.account.fingerprint])
+
+    def _check_list_key_aead(self, cert):
+        """Warn when senders' GnuPG would encrypt to the list with OCB.
+
+        Only a warning: the list still works for senders with a GnuPG
+        that doesn't use OCB (Fedora, Debian) or with other software.
+        """
+        if not _advertises_aead(cert):
+            return
+        print(
+            "OpenPGP list key %s advertises AEAD. GnuPG 2.4 then encrypts "
+            "mail to the list with LibrePGP's OCB format, which kremail "
+            "can't decrypt. Remove AEAD from the key preferences, see "
+            '"Mails encrypted with GnuPG\'s OCB format" in the kremail '
+            "documentation." % cert.fingerprint
+        )
 
     def _check_key_addr(self, cert, addr, strict=True):
         maddr = "<%s>" % addr

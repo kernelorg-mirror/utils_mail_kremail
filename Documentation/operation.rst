@@ -84,7 +84,11 @@ the problem can show up for only some of the senders.
 Check the list key
 """"""""""""""""""
 
-Look at the preferences in the list key::
+``kremail-chkcfg`` and the list daemon check this when they load the list
+key, and print a warning that starts with ``OpenPGP list key ... advertises
+AEAD``. They only look at the newest self-signatures, like GnuPG does.
+
+To check the key by hand, look at the preferences in the list key::
 
   gpg --list-packets list@list.domain.asc | grep -E 'features|pref-aead'
 
