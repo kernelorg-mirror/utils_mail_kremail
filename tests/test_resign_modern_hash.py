@@ -1049,7 +1049,7 @@ def _gpg_env(gnupghome):
 def _gen_key(gpg, gnupghome, uid):
     """Generate a key and return its fingerprint."""
     env = _gpg_env(gnupghome)
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [
             gpg,
             "--batch",
@@ -1067,7 +1067,7 @@ def _gen_key(gpg, gnupghome, uid):
         check=True,
         capture_output=True,
     )
-    res = subprocess.run(  # noqa: S603
+    res = subprocess.run(
         [gpg, "--with-colons", "--list-keys", uid],
         env=env,
         check=True,
@@ -1104,7 +1104,7 @@ def sha256_signed_ring(two_key_ring, gpg_bin):
     """two_key_ring with target signed by certifier using SHA256."""
     gnupghome, certifier_fpr, target_fpr = two_key_ring
     gpg = gpg_bin
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [gpg, "--cert-digest-algo", "SHA256", "--quick-sign-key", target_fpr],
         env=_gpg_env(gnupghome),
         check=True,
@@ -1124,7 +1124,7 @@ def sha1_signed_ring(two_key_ring, gpg_bin):
     """
     gnupghome, certifier_fpr, target_fpr = two_key_ring
     gpg = gpg_bin
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(
         [
             gpg,
             "--allow-weak-key-signatures",

@@ -219,7 +219,7 @@ def _write_remail_tree(root):
 
 
 def _run_migrate(src, dst):
-    return subprocess.run(  # noqa: S603 — args are test-controlled
+    return subprocess.run(
         [sys.executable, str(SCRIPT_PATH), str(src), str(dst)],
         capture_output=True,
         text=True,

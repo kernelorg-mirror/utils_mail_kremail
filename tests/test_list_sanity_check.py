@@ -527,7 +527,7 @@ def gpg_keyring_with_demo_key(tmp_path):
     gnupghome = tmp_path / "gnupghome"
     gnupghome.mkdir(mode=0o700)
     env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [
             gpg,
             "--batch",
@@ -545,7 +545,7 @@ def gpg_keyring_with_demo_key(tmp_path):
         check=True,
         capture_output=True,
     )
-    res = subprocess.run(  # noqa: S603
+    res = subprocess.run(
         [gpg, "--with-colons", "--list-keys", "demo@example.com"],
         env=env,
         check=True,

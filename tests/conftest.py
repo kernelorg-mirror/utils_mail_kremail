@@ -24,7 +24,7 @@ def sha1_cert(tmp_path_factory):
     gnupghome = tmp_path_factory.mktemp("sha1-gnupghome")
     gnupghome.chmod(0o700)
     env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [
             gpg,
             "--batch",
@@ -44,7 +44,7 @@ def sha1_cert(tmp_path_factory):
         check=True,
         capture_output=True,
     )
-    res = subprocess.run(  # noqa: S603
+    res = subprocess.run(
         [gpg, "--export", "legacy@example.com"],
         env=env,
         check=True,
@@ -71,14 +71,14 @@ def gpg_ocb_encrypt(tmp_path):
     env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
 
     def encrypt(cert, data):
-        subprocess.run(  # noqa: S603
+        subprocess.run(
             [gpg, "--batch", "--import"],
             input=str(cert).encode(),
             env=env,
             check=True,
             capture_output=True,
         )
-        res = subprocess.run(  # noqa: S603
+        res = subprocess.run(
             [
                 gpg,
                 "--batch",
