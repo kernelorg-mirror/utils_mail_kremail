@@ -4,14 +4,15 @@ import datetime
 import os
 
 import pytest
-from pysequoia import Cert
+from pysequoia import Cert, encrypt
 from pysequoia import packet as pgp_packet
 
 from kremail.config import account_config
-from kremail.mail import msg_from_string, sender_info
+from kremail.mail import msg_from_string, msg_set_openpgp_payload, sender_info
 from kremail.openpgp import (
     KremailOpenPGPException,
     KremailOpenPGPKeyException,
+    KremailOpenPGPLibrePGPException,
     _load_certs_from_dir,
     openpgp_crypt,
     openpgp_sender_info,
@@ -745,3 +746,54 @@ class TestEncryptDecrypt:
         result = decryptor.decrypt(msg, sinfo)
         body = result.get_payload(decode=True)
         assert b"Hello, this is a test message" in body
+
+
+class TestDecryptLibrePGP:
+    """GnuPG 2.4 sends a packet that sequoia can't decrypt.
+
+    Unpatched GnuPG 2.4 does this when the recipient key advertises
+    AEAD. We can't decrypt it, so decrypt() must at least name the cause
+    and point the admins at the list key.
+    """
+
+    def _make_msg(self, body, enveloped):
+        msg = msg_from_string(
+            "From: subscriber@example.com\n"
+            "To: list@example.com\n"
+            "Subject: Test message\n"
+            "Content-Type: text/plain\n"
+            "Message-ID: <ocb@example.com>\n"
+            "Return-Path: <subscriber@example.com>\n"
+            "\n" + body
+        )
+        if enveloped:
+            msg_set_openpgp_payload(msg, body, "list@example.com")
+        return msg
+
+    def _decryptor(self, sequoia_env):
+        cfg = FakeOpenPGPConfig(sequoia_env["keydir"], sign=False)
+        return _make_openpgp_crypt(
+            cfg, sequoia_env["list_account"], sequoia_env["certs"]
+        )
+
+    @pytest.mark.parametrize("enveloped", [True, False], ids=["pgpmime", "inline"])
+    def test_ocb_packet_raises_librepgp_exception(
+        self, sequoia_env, gpg_ocb_encrypt, enveloped
+    ):
+        enc = gpg_ocb_encrypt(sequoia_env["list_cert"], b"Hello, OCB.\n")
+        msg = self._make_msg(enc, enveloped)
+        with pytest.raises(KremailOpenPGPLibrePGPException, match="list key"):
+            self._decryptor(sequoia_env).decrypt(msg, sender_info(msg))
+
+    @pytest.mark.parametrize("enveloped", [True, False], ids=["pgpmime", "inline"])
+    def test_other_failures_are_not_blamed_on_ocb(self, sequoia_env, enveloped):
+        """A standard message we can't decrypt must not get the OCB hint.
+
+        Otherwise senders get told to change a GnuPG setting they never
+        set.
+        """
+        enc = encrypt(b"Hello.\n", recipients=[sequoia_env["sub_cert"]]).decode()
+        msg = self._make_msg(enc, enveloped)
+        with pytest.raises(Exception) as excinfo:
+            self._decryptor(sequoia_env).decrypt(msg, sender_info(msg))
+        assert not isinstance(excinfo.value, KremailOpenPGPLibrePGPException)

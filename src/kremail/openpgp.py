@@ -27,6 +27,26 @@ class KremailOpenPGPKeyException(Exception):
     pass
 
 
+class KremailOpenPGPLibrePGPException(KremailOpenPGPException):
+    """The sender used LibrePGP's OCB packet, which sequoia can't decrypt."""
+
+    pass
+
+
+def _uses_librepgp_ocb(data):
+    """Check whether @data carries an OCB Encrypted Data packet (tag 20).
+
+    Only LibrePGP (GnuPG) emits this packet. RFC 9580 uses SEIPDv2 for
+    AEAD instead, so sequoia rejects tag 20. Checking the packet is
+    more reliable than matching sequoia's error text.
+    """
+    try:
+        pile = pgp_packet.PacketPile.from_bytes(data)
+    except RuntimeError:
+        return False
+    return any(p.tag == pgp_packet.Tag.AED for p in pile)
+
+
 class openpgp_sender_info:
     def __init__(self, cert, sigs):
         self.cert = cert
@@ -323,7 +343,17 @@ class openpgp_crypt:
         if isinstance(data, str):
             data = data.encode()
 
-        return decrypt(data, decryptor=account_cert.secrets.decryptor())
+        try:
+            return decrypt(data, decryptor=account_cert.secrets.decryptor())
+        except Exception as ex:
+            # Only parse the packets after a failure: it costs time and
+            # the result only matters for the error report.
+            if _uses_librepgp_ocb(data):
+                raise KremailOpenPGPLibrePGPException(
+                    "Message uses the LibrePGP OCB format. Check that the "
+                    "list key does not advertise AEAD"
+                ) from ex
+            raise
 
     def _decrypt_plain(self, msg, sinfo):
         """
@@ -344,6 +374,8 @@ class openpgp_crypt:
                     uid = sig.signers_user_id
                     if uid:
                         msg_set_header(msg, "Signature-Id", uid)
+        except KremailOpenPGPLibrePGPException:
+            raise
         except Exception as ex:
             # Check for an empty return path which is a good indicator
             # for a mail server message.

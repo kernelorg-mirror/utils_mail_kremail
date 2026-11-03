@@ -51,3 +51,50 @@ def sha1_cert(tmp_path_factory):
         capture_output=True,
     )
     return res.stdout
+
+
+@pytest.fixture
+def gpg_ocb_encrypt(tmp_path):
+    """Return a function that encrypts like GnuPG 2.4 to an AEAD key.
+
+    Unpatched GnuPG 2.4 then emits LibrePGP's OCB Encrypted Data packet,
+    which sequoia can't decrypt. Debian and Fedora patch this out, so
+    --force-ocb gives the same packet on any gpg. pysequoia can't produce
+    it, so only a real gpg gives us an honest sample. Skipped if gpg
+    isn't on PATH.
+    """
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        pytest.skip("gpg not available")
+    gnupghome = tmp_path / "ocb-gnupghome"
+    gnupghome.mkdir(mode=0o700)
+    env = {"GNUPGHOME": str(gnupghome), "PATH": "/usr/bin:/bin"}
+
+    def encrypt(cert, data):
+        subprocess.run(  # noqa: S603
+            [gpg, "--batch", "--import"],
+            input=str(cert).encode(),
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+        res = subprocess.run(  # noqa: S603
+            [
+                gpg,
+                "--batch",
+                "--trust-model",
+                "always",
+                "--force-ocb",
+                "--armor",
+                "--encrypt",
+                "--recipient",
+                cert.fingerprint,
+            ],
+            input=data,
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+        return res.stdout.decode()
+
+    return encrypt
