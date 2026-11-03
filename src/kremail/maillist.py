@@ -22,9 +22,55 @@ from kremail.mail import (
     send_mail,
     sender_info,
 )
-from kremail.openpgp import KremailOpenPGPException, openpgp_crypt
+from kremail.openpgp import (
+    KremailOpenPGPException,
+    KremailOpenPGPLibrePGPException,
+    openpgp_crypt,
+)
 from kremail.smime import KremailSmimeException, smime_crypt
 from kremail.tracking import account_tracking
+
+DECRYPT_FAILURE_NOTICE = """\
+Subject: Your mail to {post} was not delivered
+User-Agent: Kremail
+Content-Type: text/plain; charset=utf-8
+Content-Disposition: inline
+
+The {name} mailing list could not decrypt your message, so it was
+not sent to the list.
+
+  Message-ID: {msgid}
+  Subject:    {subject}
+
+{reason}
+Please fix the problem and send your message again. If you need help,
+contact the list administrators: {owner}
+"""
+
+DECRYPT_FAILURE_GENERIC = """\
+Make sure that you encrypt the message to the OpenPGP key or the S/MIME
+certificate of the list ({post}).
+"""
+
+DECRYPT_FAILURE_OCB = """\
+Your OpenPGP software used the OCB encryption format. This format is
+only part of LibrePGP (GnuPG), not of the OpenPGP standard (RFC 9580),
+and the list can't decrypt it.
+
+GnuPG 2.4 uses OCB when the list key says that it supports it, so you
+need an updated list key. You don't need to change your settings. The
+list administrators got a report about this mail. Import the updated
+list key when they send it to you, or ask them for it. Then check what
+GnuPG sends:
+
+  echo test | gpg -e -r {post} 2>/dev/null \\
+      | gpg --list-packets 2>/dev/null | grep -E '^:(encrypted|aead)'
+
+The output must show ":encrypted data packet:". If it still shows
+":aead encrypted packet:", make sure that your mail client uses the
+same keyring, and that the "force-ocb" option is not in
+~/.gnupg/gpg.conf or /etc/gnupg/gpg.conf.
+"""
 
 mustquote = re.compile(r'[][\\()<>@,:;".]')
 escapedquote = re.compile(r'[\\"]')
@@ -164,6 +210,39 @@ class maillist:
         txt = txt.replace("$NAME", account.name)
         msg = self.prepare_mail_msg(txt)
         self.send_encrypted_mail(msg, account, self.config.listaddrs.post)
+
+    def send_decrypt_failure_notice(self, msg, mfrom, ex):
+        """
+        Tell a known sender that their mail could not be decrypted.
+        Unknown senders get nothing: the From: header is easy to forge,
+        and the list must not send mail to any address a stranger picks.
+        """
+        account = self.config.subscribers.find(mfrom)
+        if not account:
+            account = self.config.admins.find(mfrom)
+        if not account or not account.enabled:
+            return
+
+        if isinstance(ex, KremailOpenPGPLibrePGPException):
+            reason = DECRYPT_FAILURE_OCB
+        else:
+            reason = DECRYPT_FAILURE_GENERIC
+        listaddrs = self.config.listaddrs
+        msgid = msg.get("Message-Id")
+        txt = DECRYPT_FAILURE_NOTICE.format(
+            name=self.config.name,
+            post=listaddrs.post,
+            owner=listaddrs.owner,
+            msgid=msgid or "<No ID>",
+            subject=msg.get("Subject", ""),
+            reason=reason.format(post=listaddrs.post),
+        )
+        notice = self.prepare_mail_msg(txt)
+        # Lets the sender's mail client show the notice next to their mail
+        if msgid:
+            msg_set_header(notice, "In-Reply-To", msgid)
+        # From the owner address, so replies reach the admins, not the list
+        self.send_encrypted_mail(notice, account, listaddrs.owner)
 
     def archive_mail(self, msg, incoming=False, admin=False):
         """
@@ -327,6 +406,13 @@ class maillist:
         except Exception as ex:
             txt = "Failed to decrypt incoming %s to %s\n" % (msgid, msgto)
             self.logger.log_exception(txt, ex)
+            # The notice is a courtesy. A failure to send it must not
+            # abort the run, or the admins never get this log either.
+            try:
+                self.send_decrypt_failure_notice(msg, msgfrom, ex)
+            except Exception as nex:
+                txt = "Failed to send decrypt failure notice to %s\n" % msgfrom
+                self.logger.log_exception(txt, nex)
             return False
 
         self.archive_mail(msg_plain, admin=dest.toadmin)

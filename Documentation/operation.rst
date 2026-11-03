@@ -45,6 +45,89 @@ issue:
    information about issues which the mail processing triggered. Likely
    causes are encryption/decryption failures.
 
+Mails to senders
+----------------
+
+When kremail can't decrypt an incoming mail, it doesn't send the mail to
+the list. The administrators get the error details as described above.
+
+kremail also sends a short notice to the sender, so the sender knows that
+the mail never reached the list. The notice comes from the list-owner
+address and contains the Message-ID and the subject of the failed mail.
+Like all list mail, it is encrypted to the sender's key or certificate.
+
+kremail only sends this notice to subscribers and administrators of the
+list, also when they use one of their aliases. Mails from unknown senders
+get no notice, because the From: header is easy to forge.
+
+.. _ocb_troubleshooting:
+
+Mails encrypted with GnuPG's OCB format
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+GnuPG can encrypt with the OCB format from LibrePGP. This format is not
+part of the OpenPGP standard (RFC 9580), and kremail can't decrypt it. The
+administrators see this error::
+
+  KremailOpenPGPLibrePGPException: Message uses the LibrePGP OCB format. Check that the list key does not advertise AEAD
+
+GnuPG 2.4 uses OCB when every recipient key advertises AEAD support. For
+mail to the list, the recipient is the list key, so the fix is usually on
+the list side, not on the sender side. Keys made with GnuPG 2.3 or newer
+often advertise AEAD.
+
+Not every GnuPG 2.4 does this. Some distributions, for example Fedora and
+recent Debian releases, patch GnuPG so that it doesn't use OCB by default.
+Others, for example Ubuntu 24.04, ship GnuPG as it comes from upstream. So
+the problem can show up for only some of the senders.
+
+Check the list key
+""""""""""""""""""
+
+Look at the preferences in the list key::
+
+  gpg --list-packets list@list.domain.asc | grep -E 'features|pref-aead'
+
+The key advertises AEAD if ``features`` has the ``0x02`` bit set (for
+example ``features: 07``), or if there is a ``pref-aead-algos`` line.
+
+Fix the list key
+""""""""""""""""
+
+Import the list's secret key into a temporary GnuPG home directory, and set
+the preferences again without AEAD::
+
+  gpg --edit-key list@list.domain
+  gpg> setpref AES256 AES192 AES128 SHA512 SHA384 SHA256 ZLIB BZIP2 ZIP Uncompressed
+  gpg> save
+
+This was tested with the GnuPG in Fedora. Then check the key again as
+described above: the ``pref-aead-algos`` line must be gone and
+``features`` must not have the ``0x02`` bit (for example ``features:
+05``).
+
+Export the updated key to the base ``.pgpkeys/`` directory, and send the
+new public key to the subscribers. When a subscriber imports it, GnuPG
+uses the newest self-signature, so they don't need to delete the old key
+first.
+
+Check what a sender's GnuPG sends
+"""""""""""""""""""""""""""""""""
+
+After importing the updated list key, the sender can run this command::
+
+  echo test | gpg -e -r list@list.domain 2>/dev/null \
+      | gpg --list-packets 2>/dev/null | grep -E '^:(encrypted|aead)'
+
+The output must show ``:encrypted data packet:``. If it still shows
+``:aead encrypted packet:``, check these things:
+
+ - The mail client uses the same keyring as the ``gpg`` command.
+   Some clients, for example Thunderbird, have their own keyring.
+ - The ``force-ocb`` option (older name: ``force-aead``) is not in
+   ``~/.gnupg/gpg.conf`` or ``/etc/gnupg/gpg.conf``. This option makes
+   GnuPG use OCB for every key.
+
 Fatal issues in the list daemon like failures to connect to the local host
 SMTP daemon, file system errors or bugs in the list code which trigger an
 exception are not sent to the administrators of a mailing list. These

@@ -4,13 +4,14 @@ import os
 
 import pytest
 from pysequoia import Cert
+from pysequoia import encrypt as sq_encrypt
 
 from kremail.config import (
     accounts_config,
     destination,
     listaddrs,
 )
-from kremail.mail import msg_from_string, sender_info
+from kremail.mail import msg_from_string, msg_set_openpgp_payload, sender_info
 from kremail.maillist import maillist
 from kremail.openpgp import openpgp_crypt
 from kremail.utils import logger
@@ -557,6 +558,144 @@ class TestProcessMail:
         assert "To: legacy@example.com" not in out
         assert legacy.enabled is False
         assert ml.tracking.get_state(legacy) == "FROZEN"
+
+
+# --- Notice to senders whose mail could not be decrypted ---
+
+
+class TestDecryptFailureNotice:
+    """A sender must learn that their mail never reached the list.
+
+    Before, only the admins heard about it, so senders waited for days
+    for replies that would never come.
+    """
+
+    def _undecryptable(self, ml_env, from_addr):
+        """Encrypt to another subscriber's key, so the list can't read it."""
+        msg = _make_msg(from_addr=from_addr)
+        sub2_cert = ml_env["certs"][ml_env["sub2_account"].fingerprint]
+        enc = sq_encrypt(msg.get_payload().encode(), recipients=[sub2_cert])
+        msg_set_openpgp_payload(msg, enc.decode(), ml_env["list_account"].addr)
+        return msg
+
+    def _plaintext_delivery(self, ml_env, accounts, addr):
+        """Send the notice unencrypted so the test can read it."""
+        acc = ml_env[accounts].get(addr)
+        acc.use_transport = True
+        return acc
+
+    @pytest.mark.parametrize(
+        "accounts, account_addr, from_addr",
+        [
+            ("subscribers", "sub1@example.com", "Sub One <sub1@example.com>"),
+            ("subscribers", "sub1@example.com", "sub1-alias@example.com"),
+            ("admins", "admin@example.com", "admin@example.com"),
+        ],
+        ids=["subscriber", "alias", "admin"],
+    )
+    def test_known_sender_gets_notice(
+        self, ml_env, capsys, accounts, account_addr, from_addr
+    ):
+        """The notice goes to the registered address, also for aliases."""
+        ml = ml_env["ml"]
+        self._plaintext_delivery(ml_env, accounts, account_addr)
+        msg = self._undecryptable(ml_env, from_addr)
+        dest = destination(False, ml_env["subscribers"])
+
+        assert ml.do_process_mail(msg, dest) is False
+
+        out = capsys.readouterr().out
+        assert "To: %s" % account_addr in out
+        assert "From: list-owner@example.com" in out
+        assert "In-Reply-To: <test123@example.com>" in out
+        assert "could not decrypt your message" in out
+        assert "Test Subject" in out
+        # A generic failure must not send the sender after the list key.
+        assert "OCB" not in out
+
+    def test_ocb_notice_explains_the_fix(self, ml_env, capsys, gpg_ocb_encrypt):
+        ml = ml_env["ml"]
+        self._plaintext_delivery(ml_env, "subscribers", "sub1@example.com")
+        msg = _make_msg()
+        list_cert = ml_env["certs"][ml_env["list_account"].fingerprint]
+        enc = gpg_ocb_encrypt(list_cert, msg.get_payload().encode())
+        msg_set_openpgp_payload(msg, enc, ml_env["list_account"].addr)
+        dest = destination(False, ml_env["subscribers"])
+
+        assert ml.do_process_mail(msg, dest) is False
+
+        out = capsys.readouterr().out
+        assert "To: sub1@example.com" in out
+        # The usual cause is the list key, which only the admins can fix.
+        assert "updated list key" in out
+        assert ":encrypted data packet:" in out
+
+    def test_stranger_gets_no_notice(self, ml_env, capsys):
+        """The From: header is easy to forge, so only known senders get mail.
+
+        Otherwise anyone could make the list send mail to any address.
+        """
+        ml = ml_env["ml"]
+        msg = self._undecryptable(ml_env, "stranger@example.org")
+        dest = destination(False, ml_env["subscribers"])
+
+        assert ml.do_process_mail(msg, dest) is False
+        assert capsys.readouterr().out == ""
+
+    def test_disabled_subscriber_gets_no_notice(self, ml_env, capsys):
+        ml = ml_env["ml"]
+        acc = self._plaintext_delivery(ml_env, "subscribers", "sub1@example.com")
+        acc.enabled = False
+        msg = self._undecryptable(ml_env, "sub1@example.com")
+        dest = destination(False, ml_env["subscribers"])
+
+        assert ml.do_process_mail(msg, dest) is False
+        assert capsys.readouterr().out == ""
+
+    def test_missing_message_id_gives_no_in_reply_to(self, ml_env, capsys):
+        """A mail without a Message-ID must not get a made-up reference.
+
+        The body may say "<No ID>", but an In-Reply-To header with that
+        value is a broken reference that confuses threading clients.
+        """
+        ml = ml_env["ml"]
+        self._plaintext_delivery(ml_env, "subscribers", "sub1@example.com")
+        msg = self._undecryptable(ml_env, "sub1@example.com")
+        del msg["Message-ID"]
+        dest = destination(False, ml_env["subscribers"])
+
+        assert ml.do_process_mail(msg, dest) is False
+
+        out = capsys.readouterr().out
+        assert "To: sub1@example.com" in out
+        assert "In-Reply-To" not in out
+        assert "Message-ID: <No ID>" in out
+
+    def test_notice_failure_is_logged_not_fatal(self, ml_env, capsys, monkeypatch):
+        """A broken notice must not hide the decryption failure itself.
+
+        The notice is sent from an error path. If sending it raised, the
+        whole mail run would abort before the admins get the log, and
+        they would learn about neither problem.
+        """
+        ml = ml_env["ml"]
+        self._plaintext_delivery(ml_env, "subscribers", "sub1@example.com")
+        msg = self._undecryptable(ml_env, "sub1@example.com")
+        dest = destination(False, ml_env["subscribers"])
+
+        def boom(*args, **kwargs):
+            raise OSError("smtp down")
+
+        monkeypatch.setattr(ml, "send_encrypted_mail", boom)
+        ml_env["log"].warnings = ""
+
+        assert ml.do_process_mail(msg, dest) is False
+
+        warnings = ml_env["log"].warnings
+        assert "Failed to decrypt incoming" in warnings
+        assert "Failed to send decrypt failure notice" in warnings
+        assert "smtp down" in warnings
+        ml_env["log"].warnings = ""
 
 
 # --- Encryption failure / account freezing tests ---

@@ -143,13 +143,15 @@ class accounts_config:
     def __len__(self):
         return len(self.accounts)
 
-    def has_account(self, addr):
+    def find(self, addr):
+        """Return the account for @addr or one of its aliases, or None."""
         for account in self.accounts.values():
-            if account.addr == addr:
-                return True
-            if addr in account.aliases:
-                return True
-        return False
+            if account.addr == addr or addr in account.aliases:
+                return account
+        return None
+
+    def has_account(self, addr):
+        return self.find(addr) is not None
 
     def get(self, addr):
         return self.accounts.get(addr)

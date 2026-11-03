@@ -105,6 +105,13 @@ itself is cosmetic --- the loader indexes certificates by the
 fingerprint embedded in the file --- but the address-based convention
 is what kremail expects.
 
+.. warning::
+
+   The list key must not advertise AEAD support. Keys made with GnuPG 2.3
+   or newer often do. GnuPG 2.4 then encrypts mail to the list with a
+   format that kremail can't decrypt. See :ref:`ocb_troubleshooting` for
+   how to check and fix the key.
+
 S/MIME
 ^^^^^^
 
