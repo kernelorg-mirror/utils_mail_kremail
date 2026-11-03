@@ -137,15 +137,22 @@ class maillist:
         """
         Only ever use for admin mails which contain no content!
         """
-        send_mail(
-            msg,
-            account,
-            self.config.listaddrs.owner,
-            self.config.listaddrs.bounce,
-            {},
-            self.use_smtp,
-            self.logger,
-        )
+        try:
+            send_mail(
+                msg,
+                account,
+                self.config.listaddrs.owner,
+                self.config.listaddrs.bounce,
+                {},
+                self.use_smtp,
+                self.logger,
+            )
+        except smtplib.SMTPRecipientsRefused as ex:
+            # Admin mails go out after the subscribers already got theirs.
+            # One refused admin address must not freeze the mail file, or
+            # reprocessing it would send duplicates to every subscriber.
+            txt = "SMTP refused recipient %s" % (account.addr)
+            self.logger.log_exception(txt, ex)
 
     def encrypt(self, msg_plain, account):
         """
@@ -447,9 +454,14 @@ class maillist:
         if not len(self.logger.warnings):
             return
 
+        # Clear the buffer before sending, so that problems with sending
+        # this report go into the next report instead of being lost.
+        warnings = self.logger.warnings
+        self.logger.warnings = ""
+
         with open(self.config.templates.admin) as f:
             txt = f.read()
-        txt += "\n\n%s" % self.logger.warnings
+        txt += "\n\n%s" % warnings
         msg = self.prepare_mail_msg(txt)
 
         self.logger.log_debug("Sending warnings to admins\n")
@@ -459,7 +471,6 @@ class maillist:
                 continue
             # Use the bounce address as from ...
             self.send_plain_mail(msg, account)
-        self.logger.warnings = ""
 
     def process_mail(self, msg, dest):
         txt = "Processing %s mail: %s\n" % (self.config.name, msg.get("Message-ID"))

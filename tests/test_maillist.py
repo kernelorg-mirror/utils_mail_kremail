@@ -605,6 +605,29 @@ class TestProcessMail:
         assert "No such user" in warnings
         ml_env["log"].warnings = ""
 
+    def test_refused_admin_report_still_delivered(self, ml_env, refusing_smtp):
+        """The MTA refusing one admin must not freeze a delivered mail.
+
+        handle_log() runs after every subscriber already got the mail. If
+        the refusal escaped, the daemon would freeze the mail file and a
+        later reprocessing would send duplicates to everyone. The other
+        admins must still get the report, and the refusal must wait for
+        the next report instead of being lost.
+        """
+        delivered = refusing_smtp("admin@example.com")
+        ml = ml_env["ml"]
+        admins = ml_env["admins"].accounts
+        admins["admin2@example.com"] = FakeListAccount("admin2@example.com", "Two")
+        ml_env["log"].warnings = "something went wrong\n"
+
+        ml.handle_log()
+
+        assert delivered == ["admin2@example.com"]
+        warnings = ml_env["log"].warnings
+        assert "something went wrong" not in warnings
+        assert "SMTP refused recipient admin@example.com" in warnings
+        ml_env["log"].warnings = ""
+
 
 # --- Notice to senders whose mail could not be decrypted ---
 
