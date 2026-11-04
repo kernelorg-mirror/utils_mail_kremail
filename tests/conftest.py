@@ -6,6 +6,29 @@ import subprocess
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _stop_gpg_agents(tmp_path_factory):
+    """Stop the gpg-agents that the tests started for their temp keyrings.
+
+    gpg starts an agent for every GNUPGHOME it uses, and the agent keeps
+    running after gpg exits. pytest keeps the temp directories of the last
+    runs, so their agents pile up until they use all inotify instances,
+    and then the inotify tests in test_kremaild fail. Cleaning up here
+    covers every test that uses a GNUPGHOME under pytest's temp directory.
+    """
+    yield
+    gpgconf = shutil.which("gpgconf")
+    if gpgconf is None:
+        return
+    # gpg-agent creates private-keys-v1.d in its GNUPGHOME when it starts.
+    for keys_dir in tmp_path_factory.getbasetemp().rglob("private-keys-v1.d"):
+        subprocess.run(
+            [gpgconf, "--homedir", str(keys_dir.parent), "--kill", "all"],
+            capture_output=True,
+            check=False,
+        )
+
+
 @pytest.fixture(scope="session")
 def sha1_cert(tmp_path_factory):
     """Binary export of a real cert with SHA-1-only binding signatures.
