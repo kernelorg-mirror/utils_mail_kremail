@@ -125,9 +125,9 @@ def _run_gpg(gpg, args, gnupghome=None, stdin_bytes=None, check=True):
 def _import_to_temp(gpg, key_bytes):
     """Import key bytes into a fresh GNUPGHOME and return (path, fpr).
 
-    The tempdir lives until the script exits; the caller is expected
-    to leave it for the OS to clean up. Strict 0o700 mode keeps the
-    imported key from leaking to other users on shared workstations.
+    The caller removes it with _remove_temp_keyring(). Strict 0o700 mode
+    keeps the imported key from leaking to other users on shared
+    workstations.
     """
     if not key_bytes:
         _die("no key data provided")
@@ -141,6 +141,26 @@ def _import_to_temp(gpg, key_bytes):
             return tmpd, fields[9]
     _die("could not find a fingerprint after importing the key")
     return None  # unreachable; _die exits
+
+
+def _remove_temp_keyring(gpg, gnupghome):
+    """Stop the gpg-agent of a temp keyring, then remove the keyring.
+
+    gpg starts an agent for every GNUPGHOME it uses, and the agent keeps
+    running after gpg exits. Some agents also exit when their directory
+    goes away, but stopping it with gpgconf doesn't depend on that.
+    Never call this for the user's own keyring.
+    """
+    gpgconf = shutil.which("gpgconf", path=os.path.dirname(gpg)) or shutil.which(
+        "gpgconf"
+    )
+    if gpgconf:
+        subprocess.run(  # noqa: S603 -- gpgconf path is shutil.which-validated
+            [gpgconf, "--homedir", gnupghome, "--kill", "all"],
+            capture_output=True,
+            check=False,
+        )
+    shutil.rmtree(gnupghome, ignore_errors=True)
 
 
 def _resolve_input(args):
@@ -442,6 +462,33 @@ def _print_recipe(primary_fp, weak_uids, weak_subkeys):
     print("  gpg --export --armor %s > rebound.asc" % fpr)
 
 
+def _report(args, gpg, gnupghome, fpr):
+    """Print the binding status of @fpr and exit with the result."""
+    res = _run_gpg(gpg, ["--with-colons", "--list-sigs", fpr], gnupghome=gnupghome)
+    primary_fp, primary_keyid, items = _parse_list_sigs(
+        res.stdout.decode("utf-8", errors="replace")
+    )
+
+    print("Cert: %s" % primary_fp.upper())
+    print()
+    weak_uids, weak_subkeys = _print_status(items, primary_keyid)
+    print()
+
+    if not weak_uids and not weak_subkeys:
+        print("All UID and subkey bindings use modern hash algorithms.")
+        sys.exit(0)
+
+    print(
+        "Found %d weakly-bound UID(s) and %d weakly-bound subkey(s)."
+        % (len(weak_uids), len(weak_subkeys))
+    )
+
+    if not args.verify:
+        _print_recipe(primary_fp, weak_uids, weak_subkeys)
+
+    sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Detect weakly-bound UIDs/subkeys and print a gpg rebind recipe.",
@@ -477,30 +524,12 @@ def main():
     args = parser.parse_args()
 
     gpg, gnupghome, fpr = _resolve_input(args)
-
-    res = _run_gpg(gpg, ["--with-colons", "--list-sigs", fpr], gnupghome=gnupghome)
-    primary_fp, primary_keyid, items = _parse_list_sigs(
-        res.stdout.decode("utf-8", errors="replace")
-    )
-
-    print("Cert: %s" % primary_fp.upper())
-    print()
-    weak_uids, weak_subkeys = _print_status(items, primary_keyid)
-    print()
-
-    if not weak_uids and not weak_subkeys:
-        print("All UID and subkey bindings use modern hash algorithms.")
-        sys.exit(0)
-
-    print(
-        "Found %d weakly-bound UID(s) and %d weakly-bound subkey(s)."
-        % (len(weak_uids), len(weak_subkeys))
-    )
-
-    if not args.verify:
-        _print_recipe(primary_fp, weak_uids, weak_subkeys)
-
-    sys.exit(1)
+    try:
+        _report(args, gpg, gnupghome, fpr)
+    finally:
+        # Only a temp keyring has a gnupghome; --fpr uses the user's own.
+        if gnupghome:
+            _remove_temp_keyring(gpg, gnupghome)
 
 
 if __name__ == "__main__":

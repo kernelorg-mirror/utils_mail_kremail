@@ -10,6 +10,9 @@ skip cleanly on hosts without gpg.
 """
 
 import importlib.util
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -121,6 +124,51 @@ class TestCleanCert:
         out = _run(monkeypatch, capsys, "-", expect_exit=0, stdin_bytes=bytes(cert))
         # Nothing weak -> no rebind block.
         assert "edit-key" not in out.out
+
+
+class TestTempKeyringCleanup:
+    """A key from a file or stdin goes into a temp keyring.
+
+    gpg starts an agent for it, and both outlived the script: every run
+    left a keyring in the temp directory and an agent that never exits.
+    """
+
+    @pytest.mark.parametrize(
+        "args, key, expect_exit",
+        [
+            (["-"], "clean", 0),
+            (["--verify", "-"], "sha1", 1),
+        ],
+        ids=["all-ok-exit", "weak-binding-exit"],
+    )
+    def test_keyring_and_agent_removed(
+        self, monkeypatch, capsys, request, args, key, expect_exit
+    ):
+        if key == "clean":
+            key_bytes = bytes(Cert.generate(user_id="Dave <dave@example.com>"))
+        else:
+            key_bytes = request.getfixturevalue("sha1_cert")
+
+        homes = []
+        import_to_temp = rebind._import_to_temp
+
+        def record_home(gpg, data):
+            home, fpr = import_to_temp(gpg, data)
+            homes.append(home)
+            return home, fpr
+
+        monkeypatch.setattr(rebind, "_import_to_temp", record_home)
+        _run(monkeypatch, capsys, *args, expect_exit=expect_exit, stdin_bytes=key_bytes)
+
+        [home] = homes
+        assert not os.path.exists(home)
+        pgrep = shutil.which("pgrep")
+        if pgrep:
+            res = subprocess.run(
+                [pgrep, "-f", "gpg-agent.*--homedir %s" % home],
+                capture_output=True,
+            )
+            assert res.returncode == 1, "gpg-agent still running for %s" % home
 
 
 # --- SHA-1 detection (requires gpg) ---
