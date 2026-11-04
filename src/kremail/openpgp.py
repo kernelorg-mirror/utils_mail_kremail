@@ -261,23 +261,25 @@ class openpgp_crypt:
         self._check_key(self.certs, self.account)
         # Verify that the private key is there as well
         self._check_key(self.certs, self.account, private=True)
-        self._check_list_key_aead(self.certs[self.account.fingerprint])
 
-    def _check_list_key_aead(self, cert):
-        """Warn when senders' GnuPG would encrypt to the list with OCB.
+    def list_key_warnings(self):
+        """Return warnings about the list's own key.
 
-        Only a warning: the list still works for senders with a GnuPG
-        that doesn't use OCB (Fedora, Debian) or with other software.
+        These problems don't stop the list, because it still works for
+        most senders. So they are returned instead of printed: the caller
+        shows them where they belong, for example in the list's block of
+        the kremail-chkcfg output.
         """
-        if not _advertises_aead(cert):
-            return
-        print(
+        cert = self.certs.get(self.account.fingerprint) if self.account else None
+        if cert is None or not _advertises_aead(cert):
+            return []
+        return [
             "OpenPGP list key %s advertises AEAD. GnuPG 2.4 then encrypts "
             "mail to the list with LibrePGP's OCB format, which kremail "
             "can't decrypt. Remove AEAD from the key preferences, see "
             '"Mails encrypted with GnuPG\'s OCB format" in the kremail '
             "documentation." % cert.fingerprint
-        )
+        ]
 
     def _check_key_addr(self, cert, addr, strict=True):
         maddr = "<%s>" % addr

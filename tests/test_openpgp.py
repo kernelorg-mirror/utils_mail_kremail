@@ -252,17 +252,23 @@ class TestListKeyAEAD:
         return openpgp_crypt(cfg, account)
 
     def test_aead_list_key_warns(self, tmp_path, gpg_aead_list_key, capsys):
-        key = gpg_aead_list_key
-        self._init_list(tmp_path, key["fpr"], key["secret"])
-        out = capsys.readouterr().out
-        assert "advertises AEAD" in out
-        assert key["fpr"] in out
+        """The warning is returned, not printed while loading the key.
 
-    def test_sequoia_list_key_is_quiet(self, tmp_path, capsys):
+        Printing it there put it at random places in the chkcfg output,
+        far away from the list it is about.
+        """
+        key = gpg_aead_list_key
+        gc = self._init_list(tmp_path, key["fpr"], key["secret"])
+        assert capsys.readouterr().out == ""
+        [warning] = gc.list_key_warnings()
+        assert "advertises AEAD" in warning
+        assert key["fpr"] in warning
+
+    def test_sequoia_list_key_is_quiet(self, tmp_path):
         """Sequoia keys advertise SEIPDv2 (0x08), which GnuPG 2.4 ignores."""
         cert = _generate_cert("List <list@example.com>")
-        self._init_list(tmp_path, cert.fingerprint, str(cert.secrets))
-        assert "AEAD" not in capsys.readouterr().out
+        gc = self._init_list(tmp_path, cert.fingerprint, str(cert.secrets))
+        assert gc.list_key_warnings() == []
 
     def test_fixed_key_with_old_signature_is_quiet(self, gpg_aead_list_key):
         """Only the newest self-signature counts, like in GnuPG.

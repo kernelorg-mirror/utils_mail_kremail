@@ -116,9 +116,19 @@ class maillist:
     def get_name(self):
         return self.config.name
 
+    def list_key_warnings(self):
+        if not self.openpgp:
+            return []
+        return self.openpgp.list_key_warnings()
+
     def start_list(self):
         if not self.config.enabled:
             return
+
+        # Log only: handle_log() below would mail these to the admins on
+        # every reload, and in pipe mode for every incoming mail.
+        for txt in self.list_key_warnings():
+            self.logger.log("%s: %s\n" % (self.get_name(), txt))
 
         # Initilize the tracker and get the accounts which want
         # a welcome mail sent to them

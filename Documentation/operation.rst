@@ -84,9 +84,16 @@ the problem can show up for only some of the senders.
 Check the list key
 """"""""""""""""""
 
-``kremail-chkcfg`` and the list daemon check this when they load the list
-key, and print a warning that starts with ``OpenPGP list key ... advertises
-AEAD``. They only look at the newest self-signatures, like GnuPG does.
+kremail checks this itself, and only looks at the newest self-signatures,
+like GnuPG does:
+
+ - ``kremail-chkcfg`` shows a ``warning`` line in the list's block, right
+   under the fingerprint of the list key. With ``-q``, it prints the warning
+   on a line that starts with the name of the list.
+ - The list daemon writes the warning to its log when it starts the list.
+   It doesn't mail it to the administrators.
+
+The warnings start with ``OpenPGP list key ... advertises AEAD``.
 
 To check the key by hand, look at the preferences in the list key::
 

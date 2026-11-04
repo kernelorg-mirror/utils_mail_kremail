@@ -78,6 +78,10 @@ def main():
     try:
         if not args.quiet:
             rd.show_config()
+        elif not args.islist:
+            # The configuration shows the list key warnings in each list's
+            # block. Quiet mode skips it, but must not hide the warnings.
+            rd.show_list_warnings()
         if not args.nokeys:
             rd.check_keys()
         if args.enabled:

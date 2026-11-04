@@ -308,7 +308,20 @@ class kremaild:
             print("Disabled")
             return
 
-        self.config.show()
+        warnings = {ml.get_name(): ml.list_key_warnings() for ml in self.mailinglists}
+        self.config.show(warnings)
+
+    def show_list_warnings(self):
+        """
+        Show the list key warnings without the configuration. Each line
+        names its list, as there is no list block around it.
+        """
+        self.read_config()
+        if not self.enabled:
+            return
+        for ml in self.mailinglists:
+            for txt in ml.list_key_warnings():
+                print("%s: %s" % (ml.get_name(), txt))
 
     def check_keys(self):
         self.read_config()

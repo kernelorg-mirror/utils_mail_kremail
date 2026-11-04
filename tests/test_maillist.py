@@ -1119,6 +1119,27 @@ class TestTrackingIntegration:
         sub.enabled = True
 
 
+# --- list key warnings ---
+
+
+class TestListKeyWarnings:
+    def test_start_list_logs_without_mailing_admins(self, ml_env, capsys, monkeypatch):
+        """The daemon log must show list key warnings, the admin mail not.
+
+        start_list() runs on every reload, and in pipe mode for every
+        incoming mail. Mailing the admins each time would flood them
+        with the same old warning.
+        """
+        ml = ml_env["ml"]
+        monkeypatch.setattr(ml.openpgp, "list_key_warnings", lambda: ["key trouble"])
+        ml_env["log"].warnings = ""
+
+        ml.start_list()
+
+        assert "test-list: key trouble" in capsys.readouterr().err
+        assert "key trouble" not in ml_env["log"].warnings
+
+
 # --- handle_log tests ---
 
 

@@ -374,7 +374,7 @@ class list_config:
     def config_subscribers(self, cfgdict):
         self.subscribers = accounts_config(cfgdict, self.base)
 
-    def show(self, indent):
+    def show(self, indent, warnings=()):
         print("%*s%s" % (indent, "", self.name))
         indent += 2
         show_attrs(self, list_defaults, indent)
@@ -387,6 +387,9 @@ class list_config:
         self.openpgp.show(indent)
         print("%*slistaccount:" % (indent, ""))
         self.listaccount.show(indent + 2, all=False)
+        # Right under the list key's fingerprint, which they are about
+        for txt in warnings:
+            print("%*s%-40s: %s" % (indent + 4, "", "warning", txt))
         self.listaddrs.show(indent)
         print("%*slistheaders:" % (indent, ""))
         for h, v in self.listheaders.items():
@@ -420,11 +423,11 @@ class main_config:
         for name, lcfg in cfgdict.get("lists", {}).items():
             self.lists.append(list_config(name, lcfg, cfgdict))
 
-    def show(self):
+    def show(self, list_warnings):
         show_attrs(self, main_defaults, 2)
         print("  %-40s: %s" % ("maildir", self.maildir))
         self.smime.show(4)
         self.openpgp.show(4)
         print("  lists:")
         for ml in self.lists:
-            ml.show(4)
+            ml.show(4, list_warnings.get(ml.name, ()))
